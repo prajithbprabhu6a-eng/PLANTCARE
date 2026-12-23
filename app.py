@@ -1,10 +1,12 @@
 import io
 import pickle
+import hashlib
 from pathlib import Path
 
 import numpy as np
 import streamlit as st
 from PIL import Image
+from streamlit_cropper import st_cropper
 from Orange.data import Domain, Table
 from orangecontrib.imageanalytics.squeezenet_model import SqueezenetModel
 
@@ -34,17 +36,14 @@ def load_embedder():
     return SqueezenetModel()
 
 
-def extract_features(image_bytes: bytes, embedder: SqueezenetModel) -> np.ndarray:
+def extract_features(image: Image.Image, embedder: SqueezenetModel) -> np.ndarray:
     """Create the same 1,000 SqueezeNet features used by Orange's embedder."""
-    with Image.open(io.BytesIO(image_bytes)) as source_image:
-        # Orange's ImageLoader converts images to RGB and resizes to 227 x 227.
-        image = source_image.convert("RGB")
-        image = image.resize((227, 227), Image.Resampling.LANCZOS)
+    image = image.convert("RGB")
+    image = image.resize((227, 227), Image.Resampling.LANCZOS)
 
-        # Use Orange's own SqueezeNet preprocessing and prediction implementation.
-        # This keeps its BGR channel order and ImageNet mean subtraction unchanged.
-        preprocessed_image = embedder.preprocess(image)
-        vectors = embedder.predict(preprocessed_image)
+    # Use Orange's own SqueezeNet preprocessing and prediction implementation.
+    preprocessed_image = embedder.preprocess(image)
+    vectors = embedder.predict(preprocessed_image)
 
     features = np.asarray(vectors, dtype=float)
 
@@ -69,9 +68,7 @@ st.set_page_config(
 
 st.title("🌿 PLANTCARE")
 st.subheader("Plant Disease Detection System")
-st.write(
-    "Upload a leaf image to identify its predicted plant disease category."
-)
+st.write("Upload a leaf image to identify its predicted plant disease category.")
 
 
 # 5. UPLOAD IMAGE
@@ -81,22 +78,58 @@ uploaded_file = st.file_uploader(
 )
 
 
-# 6. PREDICTION
+# 6. OPTIONAL MANUAL CROP
 if uploaded_file is not None:
     image_bytes = uploaded_file.getvalue()
 
-    st.image(
-        image_bytes,
-        caption="Uploaded leaf image",
-        width="stretch",
+    try:
+        original_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    except Exception as error:
+        st.error(f"Could not open this image: {error}")
+        st.stop()
+
+    st.image(original_image, caption="Original uploaded image", width="stretch")
+
+    st.write("### Choose how to prepare the image")
+    image_choice = st.radio(
+        "Image used for prediction",
+        options=["Use original photo", "Crop leaf manually"],
+        horizontal=True,
+        help="Choose manual crop when the leaf is small or surrounded by distracting background.",
     )
 
+    prediction_image = original_image
+
+    if image_choice == "Crop leaf manually":
+        st.info(
+            "Adjust the crop box to include one whole leaf and as little extra background as practical. "
+            "Do not crop only the diseased spot; include the leaf."
+        )
+        image_key = hashlib.sha256(image_bytes).hexdigest()[:12]
+        cropped_image = st_cropper(
+            original_image,
+            realtime_update=True,
+            box_color="#16A34A",
+            aspect_ratio=None,
+            return_type="image",
+            key=f"plantcare_cropper_{image_key}",
+        )
+
+        if cropped_image is not None:
+            prediction_image = cropped_image.convert("RGB")
+            st.image(
+                prediction_image,
+                caption="Crop that will be used for prediction",
+                width="stretch",
+            )
+
+    # 7. PREDICTION
     if st.button("Detect Disease", type="primary"):
         try:
             with st.spinner("Analysing leaf image..."):
                 model = load_model()
                 embedder = load_embedder()
-                features = extract_features(image_bytes, embedder)
+                features = extract_features(prediction_image, embedder)
 
                 # Use only the original feature attributes; do not add a target label.
                 input_domain = Domain(model.original_domain.attributes)
@@ -126,10 +159,13 @@ if uploaded_file is not None:
             st.success("Prediction completed!")
             st.subheader("Prediction Result")
 
-            display_label = (
-                predicted_label.replace("___", " — ").replace("_", " ")
-            )
+            display_label = predicted_label.replace("___", " — ").replace("_", " ")
             st.markdown(f"### {display_label}")
+
+            if image_choice == "Crop leaf manually":
+                st.caption("Prediction used your manually cropped image.")
+            else:
+                st.caption("Prediction used the original uploaded image.")
 
         except Exception as error:
             st.error(f"Prediction failed: {error}")
