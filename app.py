@@ -24,6 +24,7 @@ except ImportError:  # The app can still run without the optional cropper packag
 # -----------------------------------------------------------------------------
 APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = APP_DIR / "PlantCare_SVM.pkcls"
+VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
 
 CROP_OPTIONS = ["Select crop", "Corn", "Tomato", "Bell Pepper", "Potato"]
 
@@ -47,8 +48,19 @@ def load_model():
 
 
 @st.cache_resource(show_spinner=False)
+def load_validator():
+    if not VALIDATOR_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{VALIDATOR_MODEL_PATH.name} was not found. Place the Orange-trained "
+            "leaf validator model in the same folder as app.py."
+        )
+    with VALIDATOR_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
 def load_embedder() -> SqueezenetModel:
-    # Keep Orange's own SqueezeNet implementation to match the trained model.
+    # Keep Orange's own SqueezeNet implementation to match both trained models.
     return SqueezenetModel()
 
 
@@ -122,18 +134,18 @@ def extract_features(image: Image.Image, embedder: SqueezenetModel) -> np.ndarra
     return features
 
 
-def predict_label(image: Image.Image, model, embedder: SqueezenetModel) -> tuple[str, Optional[str]]:
-    """Run the existing Orange model without changing its trained classifier."""
+def predict_class_label(image: Image.Image, model, embedder: SqueezenetModel) -> str:
+    """Run an Orange classifier on one image using the saved feature domain."""
     features = extract_features(image, embedder)
 
     if not hasattr(model, "original_domain"):
-        raise ValueError("The saved model does not contain its original Orange feature domain.")
+        raise ValueError("The saved Orange model does not contain its original feature domain.")
 
     input_domain = Domain(model.original_domain.attributes)
     expected_features = len(input_domain.attributes)
     if features.shape[1] != expected_features:
         raise ValueError(
-            f"Feature mismatch: the SVM expects {expected_features} features, "
+            f"Feature mismatch: the model expects {expected_features} features, "
             f"but SqueezeNet produced {features.shape[1]}."
         )
 
@@ -148,8 +160,31 @@ def predict_label(image: Image.Image, model, embedder: SqueezenetModel) -> tuple
     if not 0 <= predicted_index < len(class_var.values):
         raise ValueError("The model returned an invalid class index.")
 
-    label = str(class_var.values[predicted_index])
+    return str(class_var.values[predicted_index])
+
+
+def predict_label(image: Image.Image, model, embedder: SqueezenetModel) -> tuple[str, Optional[str]]:
+    """Run the disease classifier and infer the crop family from its class label."""
+    label = predict_class_label(image, model, embedder)
     return label, crop_from_label(label)
+
+
+def predict_supported_leaf(image: Image.Image, validator, embedder: SqueezenetModel) -> tuple[bool, str]:
+    """Return whether the binary Orange validator accepts this supported leaf image."""
+    label = predict_class_label(image, validator, embedder)
+    normalized = "_".join(label.lower().replace("-", " ").split())
+
+    # Orange normally uses the directory names as class labels. Accept the
+    # common spaced variants too, but fail closed for unexpected labels.
+    if normalized in {"supported_leaf", "supported"}:
+        return True, label
+    if normalized in {"not_supported", "not_supported_leaf", "unsupported", "unsupported_leaf"}:
+        return False, label
+
+    raise ValueError(
+        "The leaf validator returned an unexpected class label: "
+        f"{label!r}. Expected 'Supported_Leaf' or 'Not_Supported'."
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -270,7 +305,7 @@ with st.sidebar:
         "Include the whole leaf rather than only the damaged spot."
     )
     st.divider()
-    st.caption("Model pipeline: Orange Image Embedding (SqueezeNet) + SVM.")
+    st.caption("Model pipeline: leaf-image validation, then Orange Image Embedding (SqueezeNet) + SVM.")
 
 
 # -----------------------------------------------------------------------------
@@ -286,7 +321,7 @@ st.markdown(
       <div class="hero-kicker">Plant health · Image-based screening</div>
       <div class="hero-title">A clearer view of<br>your plant's health.</div>
       <div class="hero-copy">Upload a leaf image to receive a model-generated disease category for corn, tomato, bell pepper or potato.</div>
-      <div class="hero-tags"><span class="hero-tag">4 crop types</span><span class="hero-tag">Orange · SqueezeNet + SVM</span><span class="hero-tag">Optional manual crop</span></div>
+      <div class="hero-tags"><span class="hero-tag">4 crop types</span><span class="hero-tag">Leaf image check</span><span class="hero-tag">Orange · SqueezeNet + SVM</span><span class="hero-tag">Optional manual crop</span></div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -334,7 +369,7 @@ with right_col:
         )
         st.markdown(" ")
         st.markdown("**What PLANTCARE checks**")
-        st.markdown("- Crop selection and class consistency\n- Image size and brightness\n- Disease category predicted by the saved SVM")
+        st.markdown("- Whether the image resembles a supported crop leaf\n- Crop selection and class consistency\n- Image size and brightness\n- Disease category predicted by the saved SVM")
 
 
 prediction_image: Optional[Image.Image] = None
@@ -407,53 +442,79 @@ if uploaded_file is not None:
 
     if detect_clicked:
         try:
-            with st.spinner("Preparing image and running the PLANTCARE model..."):
-                model = load_model()
+            with st.spinner("Checking the image and preparing the PLANTCARE prediction..."):
                 embedder = load_embedder()
-                predicted_label, predicted_crop = predict_label(prediction_image, model, embedder)
+                validator = load_validator()
+                is_supported_leaf, validator_label = predict_supported_leaf(
+                    prediction_image, validator, embedder
+                )
 
             st.markdown("---")
-            st.markdown('<div class="section-eyebrow">02 · Model result</div>', unsafe_allow_html=True)
-            if predicted_crop is None:
-                st.warning(
-                    "The model returned a class label that could not be matched to one of the four supported crops. "
-                    "Please check the model's class labels."
-                )
-                st.code(predicted_label)
-            elif predicted_crop != selected_crop:
-                st.error("Crop mismatch — result not accepted")
+            st.markdown('<div class="section-eyebrow">02 · Image validation</div>', unsafe_allow_html=True)
+
+            if not is_supported_leaf:
+                st.error("Image not accepted — please upload a supported crop leaf")
                 st.markdown(
-                    f"The model's top class is **{pretty_label(predicted_label)}** "
-                    f"({predicted_crop}), but you selected **{selected_crop}**."
+                    "The image validator classified this upload as **Not Supported**. "
+                    "PLANTCARE has not run disease detection on it."
                 )
                 st.info(
-                    "Check that the selected crop is correct and that the photograph clearly shows one leaf. "
-                    "PLANTCARE is not displaying this as a disease result because the crop types disagree."
+                    "Upload a clear photograph of a corn, tomato, bell pepper or potato leaf. "
+                    "The validator can make mistakes, so try a clearer image if you believe this is a supported leaf."
                 )
             else:
-                is_healthy = "healthy" in predicted_label.lower()
-                status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
-                st.markdown(
-                    f"""
-                    <div class="result-card">
-                      <div class="result-label">{status_text}</div>
-                      <div class="result-value">{pretty_label(predicted_label)}</div>
-                      <div style="color:#6b7e71;font-size:.88rem;">Crop selected: {selected_crop}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                st.success("Prediction completed.")
+                st.success("Image passed the supported-leaf check.")
+                with st.spinner("Running disease classification..."):
+                    model = load_model()
+                    predicted_label, predicted_crop = predict_label(
+                        prediction_image, model, embedder
+                    )
 
-            st.caption(
-                "This is an AI-generated classification suggestion, not a confirmed plant diagnosis. "
-                "Results can be less reliable for field photographs that differ from the model's training images."
-            )
+                st.markdown('<div class="section-eyebrow">03 · Model result</div>', unsafe_allow_html=True)
+                if predicted_crop is None:
+                    st.warning(
+                        "The disease model returned a class label that could not be matched to one of the four supported crops. "
+                        "No disease result is being displayed."
+                    )
+                    st.code(predicted_label)
+                elif predicted_crop != selected_crop:
+                    st.error("Crop mismatch — result not accepted")
+                    st.markdown(
+                        f"The model's top class is **{pretty_label(predicted_label)}** "
+                        f"({predicted_crop}), but you selected **{selected_crop}**."
+                    )
+                    st.info(
+                        "Check that the selected crop is correct and that the photograph clearly shows one leaf. "
+                        "PLANTCARE is not displaying this as a disease result because the crop types disagree."
+                    )
+                else:
+                    is_healthy = "healthy" in predicted_label.lower()
+                    status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
+                    st.markdown(
+                        f"""
+                        <div class="result-card">
+                          <div class="result-label">{status_text}</div>
+                          <div class="result-value">{pretty_label(predicted_label)}</div>
+                          <div style="color:#6b7e71;font-size:.88rem;">Crop selected: {selected_crop}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    st.success("Prediction completed.")
+
+                st.caption(
+                    "This is an AI-generated classification suggestion, not a confirmed plant diagnosis. "
+                    "Both image validation and disease classification can make mistakes, especially on field photographs "
+                    "that differ from the training images."
+                )
         except FileNotFoundError as exc:
             st.error(str(exc))
         except Exception as exc:
             st.error(f"Prediction failed: {exc}")
-            st.caption("Check that the saved Orange model and installed package versions match the deployed app.")
+            st.caption(
+                "Check that both saved Orange models are in the same folder as app.py, "
+                "and that the installed package versions match the models."
+            )
 else:
     st.markdown(
         "<div class='soft-card'><div class='mini-label'>Ready when you are</div><div class='mini-value'>Upload a leaf image to begin</div><p style='color:#718077;margin-bottom:0;font-size:.88rem;'>Choose one of the four supported crops and add a JPG or PNG photograph.</p></div>",
@@ -464,7 +525,11 @@ else:
 # -----------------------------------------------------------------------------
 # Supported classes and footer
 # -----------------------------------------------------------------------------
-with st.expander("Supported disease categories"):
+with st.expander("Model files and supported disease categories"):
+    if VALIDATOR_MODEL_PATH.exists():
+        st.success("Leaf validator model file found.")
+    else:
+        st.warning(f"Missing {VALIDATOR_MODEL_PATH.name}. Disease detection will not run until the validator model is added beside app.py.")
     try:
         model_for_classes = load_model()
         class_var = model_for_classes.domain.class_var
