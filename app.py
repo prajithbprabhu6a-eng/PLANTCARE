@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import pickle
+from datetime import datetime
+from html import escape as html_escape
 from pathlib import Path
 from typing import Optional
 
@@ -145,8 +147,10 @@ def load_embedder() -> SqueezenetModel:
 
 
 def clear_uploaded_image() -> None:
-    """Clear the uploader through its session-state key."""
+    """Clear the uploader and any result associated with the previous image."""
     st.session_state["plantcare_upload"] = None
+    st.session_state.pop("plantcare_last_result", None)
+    st.session_state.pop("plantcare_last_error", None)
 
 
 def crop_from_label(label: str) -> Optional[str]:
@@ -284,23 +288,338 @@ def crop_identifier_summary(image: Image.Image, embedder: SqueezenetModel):
     }
 
 
-def disease_report(label):
-    """General observation and next steps, not a confirmed diagnosis."""
-    name = label.lower().replace("_", " ")
+def disease_information(label: str) -> dict[str, object]:
+    """Return cautious, general educational information for a model class label."""
+    name = str(label).lower().replace("_", " ").replace("___", " ")
+
     if "healthy" in name:
-        return ("The model selected the healthy category.",
-                "Continue monitoring the plant. Check other leaves if symptoms appear.")
-    if "rust" in name:
-        return ("Rust diseases can cause coloured pustules or spots on leaves.",
-                "Inspect nearby leaves and seek local agricultural advice if symptoms spread.")
-    if "blight" in name:
-        return ("Blight categories are associated with areas of leaf tissue damage.",
-                "Inspect the plant and nearby plants. Consult a local agricultural expert to confirm the cause.")
+        return {
+            "heading": "Healthy category",
+            "overview": (
+                "The classifier selected the healthy category from the classes it was trained to recognise. "
+                "This is not a guarantee that the entire plant is free from every possible problem."
+            ),
+            "signs": "The model did not select one of its trained disease categories for this image.",
+            "next_step": (
+                "Continue normal observation. Check several leaves and the whole plant over time, "
+                "especially if new marks, yellowing or wilting appear."
+            ),
+        }
+
+    if "common rust" in name or "rust" in name:
+        return {
+            "heading": "About rust diseases",
+            "overview": (
+                "Rust diseases are fungal plant diseases. On leaves they commonly appear as small "
+                "rust-coloured, orange-brown or reddish-brown raised spots or pustules. The exact "
+                "appearance depends on the crop and the rust species."
+            ),
+            "signs": (
+                "Look for scattered orange, brown or reddish pustules; check whether similar marks "
+                "are present on other leaves. Do not identify a rust species from colour alone."
+            ),
+            "next_step": (
+                "Inspect nearby leaves and monitor whether the marks are spreading. Avoid handling "
+                "wet foliage where practical, and ask a local agricultural extension worker to "
+                "confirm the disease before choosing any treatment."
+            ),
+        }
+
+    if "gray leaf spot" in name or "grey leaf spot" in name:
+        return {
+            "heading": "About gray leaf spot",
+            "overview": (
+                "Gray leaf spot is a fungal leaf disease category most commonly associated with corn. "
+                "It can produce elongated, gray-to-tan lesions that follow the direction of the leaf veins."
+            ),
+            "signs": (
+                "Compare the image for long, narrow, rectangular-looking gray or tan patches, often "
+                "running parallel with the veins. Similar-looking leaf damage can have other causes."
+            ),
+            "next_step": (
+                "Check several leaves on the same plant and look for a repeated pattern. Record how "
+                "the symptoms change and seek local agricultural confirmation before taking treatment action."
+            ),
+        }
+
+    if "early blight" in name:
+        return {
+            "heading": "About early blight",
+            "overview": (
+                "Early blight is a plant disease category that commonly affects tomato and potato. "
+                "It is often associated with brown leaf lesions that may develop darker concentric rings."
+            ),
+            "signs": (
+                "Look for brown spots that may have a ring-like or target pattern, often first noticed "
+                "on older leaves. The pattern is a clue, not proof of the disease."
+            ),
+            "next_step": (
+                "Inspect other leaves and note whether affected areas are increasing. Keep observations "
+                "of the crop and consult a local agricultural expert to distinguish early blight from "
+                "other leaf-spot problems."
+            ),
+        }
+
+    if "late blight" in name:
+        return {
+            "heading": "About late blight",
+            "overview": (
+                "Late blight is a serious disease category affecting crops such as potato and tomato. "
+                "It can cause irregular, water-soaked-looking areas that darken as leaf tissue is damaged."
+            ),
+            "signs": (
+                "Look for irregular pale, water-soaked-looking or darkening patches, and check whether "
+                "symptoms are appearing on more than one leaf. Visual inspection alone cannot confirm it."
+            ),
+            "next_step": (
+                "Treat a possible late-blight result as a reason to seek prompt local agricultural advice. "
+                "Do not apply a chemical based only on this automated prediction."
+            ),
+        }
+
+    if "bacterial" in name:
+        return {
+            "heading": "About bacterial leaf diseases",
+            "overview": (
+                "Bacterial leaf diseases can produce dark or water-soaked-looking lesions, sometimes "
+                "with yellowing around affected areas. Their appearance overlaps with fungal diseases "
+                "and environmental damage."
+            ),
+            "signs": (
+                "Compare the shape and edges of the spots, any surrounding yellowing, and whether "
+                "similar symptoms occur on nearby leaves. These signs are not specific enough to "
+                "confirm a bacterial cause by themselves."
+            ),
+            "next_step": (
+                "Avoid working among wet plants where practical, monitor spread, and obtain a local "
+                "agricultural diagnosis before deciding on control measures."
+            ),
+        }
+
+    if "leaf mold" in name or "mould" in name or "mold" in name or "mildew" in name:
+        return {
+            "heading": "About mold or mildew categories",
+            "overview": (
+                "Mold and mildew labels refer to diseases that may produce visible fungal growth or "
+                "patches on plant surfaces. The exact symptoms and organism depend on the crop and class."
+            ),
+            "signs": (
+                "Look for unusual surface growth or discoloured patches, and inspect both sides of "
+                "the leaf in good light. Dust, spray residue and other diseases can look similar."
+            ),
+            "next_step": (
+                "Monitor affected leaves and compare symptoms across the plant. Seek agricultural "
+                "confirmation before selecting a treatment."
+            ),
+        }
+
+    if "virus" in name or "mosaic" in name or "yellow leaf curl" in name:
+        return {
+            "heading": "About viral disease categories",
+            "overview": (
+                "Plant-virus categories can be associated with uneven leaf colouring, mottling, curling "
+                "or changes in plant growth. These symptoms can also result from insects, nutrient issues "
+                "or environmental stress."
+            ),
+            "signs": (
+                "Look for repeated mottled colour patterns, curling or unusual new growth across more "
+                "than one leaf. A photograph cannot confirm the presence of a virus."
+            ),
+            "next_step": (
+                "Check the plant and nearby plants for similar symptoms and seek local agricultural "
+                "advice. Do not assume a viral infection or remove plants solely because of this prediction."
+            ),
+        }
+
     if "spot" in name:
-        return ("Leaf spot categories are associated with discoloured patches on leaves.",
-                "Monitor affected leaves and seek confirmation before applying treatment.")
-    return ("The model selected a disease category.",
-            "Compare symptoms across the plant and consult a local agricultural expert for confirmation.")
+        return {
+            "heading": "About leaf-spot diseases",
+            "overview": (
+                "Leaf-spot labels cover several possible diseases. They often appear as separate "
+                "discoloured patches or lesions, but fungi, bacteria and non-infectious stress can "
+                "produce similar patterns."
+            ),
+            "signs": (
+                "Compare the size, shape, colour and edges of the spots, and check whether they have "
+                "yellowing around them or are appearing on multiple leaves."
+            ),
+            "next_step": (
+                "Monitor the affected leaves and take clear photographs over time. Get the cause "
+                "confirmed before applying any treatment."
+            ),
+        }
+
+    if "blight" in name:
+        return {
+            "heading": "About blight categories",
+            "overview": (
+                "Blight is a broad name used for plant diseases that damage leaf tissue and may cause "
+                "brown, dry or expanding areas. Different crops and blight types have different causes."
+            ),
+            "signs": (
+                "Look for damaged or drying leaf areas and note their shape, location and rate of change. "
+                "A model category does not identify the exact pathogen."
+            ),
+            "next_step": (
+                "Inspect the rest of the plant and nearby plants. Seek local agricultural confirmation "
+                "before deciding on disease control."
+            ),
+        }
+
+    return {
+        "heading": "About this predicted category",
+        "overview": (
+            "The model selected this category from the labels available in its training data. "
+            "The label is an image-classification result, not a laboratory-confirmed diagnosis."
+        ),
+        "signs": (
+            "Compare the leaf with reliable crop-specific references and examine more than one leaf. "
+            "Similar symptoms can have different causes."
+        ),
+        "next_step": (
+            "Take clear photographs, monitor the plant and consult a local agricultural expert "
+            "before making treatment decisions."
+        ),
+    }
+
+
+def create_pdf_report(report_data: dict) -> bytes:
+    """Build a formatted PDF report using ReportLab."""
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PDFImage,
+        KeepTogether,
+    )
+
+    buffer = io.BytesIO()
+    page_width, _ = A4
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm,
+        title="PLANTCARE Plant Health Screening Report",
+        author="PLANTCARE",
+    )
+
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        name="PlantTitle", parent=styles["Title"], fontName="Helvetica-Bold",
+        fontSize=22, leading=26, textColor=colors.HexColor("#183f32"),
+        alignment=TA_LEFT, spaceAfter=3,
+    ))
+    styles.add(ParagraphStyle(
+        name="PlantSubtitle", parent=styles["Normal"], fontName="Helvetica",
+        fontSize=9, leading=13, textColor=colors.HexColor("#62766a"), spaceAfter=12,
+    ))
+    styles.add(ParagraphStyle(
+        name="PlantSection", parent=styles["Heading2"], fontName="Helvetica-Bold",
+        fontSize=12, leading=15, textColor=colors.HexColor("#245b40"),
+        spaceBefore=12, spaceAfter=5,
+    ))
+    styles.add(ParagraphStyle(
+        name="PlantBody", parent=styles["BodyText"], fontName="Helvetica",
+        fontSize=9.2, leading=14, textColor=colors.HexColor("#293b32"), spaceAfter=5,
+    ))
+    styles.add(ParagraphStyle(
+        name="PlantSmall", parent=styles["BodyText"], fontName="Helvetica",
+        fontSize=7.8, leading=11, textColor=colors.HexColor("#65766b"),
+    ))
+    styles.add(ParagraphStyle(
+        name="PlantCell", parent=styles["BodyText"], fontName="Helvetica",
+        fontSize=8.7, leading=12, textColor=colors.HexColor("#293b32"),
+    ))
+
+    def para(value: object, style: str = "PlantBody") -> Paragraph:
+        return Paragraph(html_escape(str(value)), styles[style])
+
+    story = [
+        Paragraph("PLANTCARE", styles["PlantTitle"]),
+        Paragraph("Plant Health Screening Report", styles["PlantSubtitle"]),
+    ]
+
+    thumb_bytes = report_data.get("image_bytes")
+    if thumb_bytes:
+        try:
+            from reportlab.lib.utils import ImageReader
+            image_stream = io.BytesIO(thumb_bytes)
+            image_reader = ImageReader(image_stream)
+            image_width, image_height = image_reader.getSize()
+            scale = min((58 * mm) / image_width, (42 * mm) / image_height)
+            image_stream.seek(0)
+            photo = PDFImage(
+                image_stream,
+                width=image_width * scale,
+                height=image_height * scale,
+            )
+            photo.hAlign = "LEFT"
+            story.extend([photo, Spacer(1, 5 * mm)])
+        except Exception:
+            pass
+
+    model_probability = report_data.get("probability")
+    probability_text = f"{model_probability:.1%}" if isinstance(model_probability, (int, float)) else "Not available"
+    summary_rows = [
+        [para("Crop used", "PlantSmall"), para(report_data["effective_crop"], "PlantCell")],
+        [para("Selected crop", "PlantSmall"), para(report_data["selected_crop"], "PlantCell")],
+        [para("Crop identifier", "PlantSmall"), para(report_data.get("crop_identifier", "Unavailable"), "PlantCell")],
+        [para("Predicted category", "PlantSmall"), para(report_data["pretty_label"], "PlantCell")],
+        [para("Model probability", "PlantSmall"), para(probability_text, "PlantCell")],
+        [para("Image file", "PlantSmall"), para(report_data.get("filename", "Uploaded image"), "PlantCell")],
+        [para("Generated", "PlantSmall"), para(report_data["generated_at"], "PlantCell")],
+    ]
+    summary_table = Table(summary_rows, colWidths=[42 * mm, page_width - 36 * mm - 42 * mm])
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f3f7f1")),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8f1e7")),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#d7e4d6")),
+        ("INNERGRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#dce7db")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.extend([Paragraph("Prediction summary", styles["PlantSection"]), summary_table])
+
+    info = report_data["disease_info"]
+    story.extend([
+        Paragraph("Disease information", styles["PlantSection"]),
+        para(info["overview"]),
+        Paragraph("Signs to compare", styles["PlantSection"]),
+        para(info["signs"]),
+        Paragraph("Suggested next step", styles["PlantSection"]),
+        para(info["next_step"]),
+        Spacer(1, 5 * mm),
+        para(
+            "Important: PLANTCARE provides an AI-generated screening suggestion, not a confirmed "
+            "plant diagnosis. Model probability is not measured accuracy and is not a guarantee "
+            "that the prediction is correct. Symptoms can overlap between diseases and can also "
+            "be caused by non-disease factors. Confirm the crop and symptoms with a qualified "
+            "local agricultural professional before making treatment decisions.",
+            "PlantSmall",
+        ),
+    ])
+
+    def add_footer(canvas, document):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#dce7db"))
+        canvas.setLineWidth(0.5)
+        canvas.line(18 * mm, 14 * mm, page_width - 18 * mm, 14 * mm)
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(colors.HexColor("#718077"))
+        canvas.drawString(18 * mm, 9 * mm, "PLANTCARE | Educational plant-health screening")
+        canvas.drawRightString(page_width - 18 * mm, 9 * mm, f"Page {document.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=add_footer, onLaterPages=add_footer)
+    return buffer.getvalue()
 
 
 def predict_label(image: Image.Image, model, embedder: SqueezenetModel) -> tuple[str, Optional[str]]:
@@ -634,7 +953,7 @@ st.markdown(
       <div class="hero-kicker">Plant health · Image-based screening</div>
       <div class="hero-title">A clearer view of<br>your plant's health.</div>
       <div class="hero-copy">Upload a leaf image to receive a model-generated disease category for corn, tomato, bell pepper or potato.</div>
-      <div class="hero-tags"><span class="hero-tag">4 crop types</span><span class="hero-tag">Leaf image check</span><span class="hero-tag">Orange · SqueezeNet + SVM</span><span class="hero-tag">Optional manual crop</span></div>
+      <div class="hero-tags"><span class="hero-tag">4 crop types</span><span class="hero-tag">Leaf image check</span><span class="hero-tag">Orange · SqueezeNet + SVM</span><span class="hero-tag">Leaf image screening</span></div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -722,16 +1041,6 @@ if uploaded_file is not None:
                     st.warning(f"The cropper could not be displayed ({exc}). The original image will be used.")
                     prediction_image = original_image
 
-    with st.expander("Zoom preview — inspect leaf details", expanded=False):
-        st.caption("Visual inspection only. Zoom does not change the image used for prediction.")
-        zoom = st.slider("Zoom level", 1.0, 4.0, 2.0, 0.25)
-        x = st.slider("Horizontal position", 0, 100, 50)
-        y = st.slider("Vertical position", 0, 100, 50)
-        w, h = prediction_image.size
-        zw, zh = max(1, int(w / zoom)), max(1, int(h / zoom))
-        left, top = int((w - zw) * x / 100), int((h - zh) * y / 100)
-        detail = prediction_image.crop((left, top, left + zw, top + zh))
-        st.image(detail, caption="Magnified preview (not used for prediction)", width="stretch")
 
     for note in quality_notes:
         st.warning(note)
@@ -750,7 +1059,30 @@ if uploaded_file is not None:
     with clear_col:
         st.button("Clear", use_container_width=True, on_click=clear_uploaded_image)
 
+    # Include the chosen crop and the actual framed image in the fingerprint. This
+    # keeps the latest prediction visible across Streamlit reruns, but hides it when
+    # the user changes the image, crop selection or manual crop.
+    fingerprint_hasher = hashlib.sha256()
+    fingerprint_hasher.update(image_bytes)
+    fingerprint_hasher.update(repr(prediction_image.size).encode("utf-8"))
+    fingerprint_hasher.update(prediction_image.convert("RGB").tobytes())
+    fingerprint_hasher.update(selected_crop.encode("utf-8"))
+    image_fingerprint = fingerprint_hasher.hexdigest()
+
+    detect_col, clear_col = st.columns([1, 0.32])
+    with detect_col:
+        detect_clicked = st.button(
+            "🌿  Detect disease",
+            type="primary",
+            use_container_width=True,
+            disabled=(selected_crop == "Select crop"),
+        )
+    with clear_col:
+        st.button("Clear", use_container_width=True, on_click=clear_uploaded_image)
+
     if detect_clicked:
+        st.session_state.pop("plantcare_last_result", None)
+        st.session_state.pop("plantcare_last_error", None)
         try:
             with st.spinner("Checking the image and preparing the PLANTCARE prediction..."):
                 embedder = load_embedder()
@@ -759,153 +1091,214 @@ if uploaded_file is not None:
                     prediction_image, validator, embedder
                 )
 
-            st.markdown("---")
-            st.markdown('<div class="section-eyebrow">02 · Image validation</div>', unsafe_allow_html=True)
-
             if not is_supported_leaf:
-                st.error("Image not accepted — please upload a supported crop leaf")
-                st.markdown(
-                    "The image validator classified this upload as **Not Supported**. "
-                    "PLANTCARE has not run disease detection on it."
-                )
-                st.info(
-                    "Upload a clear photograph of a corn, tomato, bell pepper or potato leaf. "
-                    "The validator can make mistakes, so try a clearer image if you believe this is a supported leaf."
-                )
+                st.session_state["plantcare_last_error"] = {
+                    "fingerprint": image_fingerprint,
+                    "message": (
+                        "Image not accepted. The image validator classified this upload as "
+                        "Not Supported, so disease detection was not run. Upload a clear "
+                        "photograph of a corn, tomato, bell pepper or potato leaf. The validator "
+                        "can make mistakes, so try a clearer image if you believe this is a supported leaf."
+                    ),
+                }
             else:
-                st.success("Image passed the supported-leaf check.")
+                with st.spinner("Identifying the crop and running its disease classifier..."):
+                    crop_check = crop_identifier_summary(prediction_image, embedder)
+                    effective_crop = selected_crop
+                    crop_message = None
+                    crop_message_type = "info"
 
-                # Use the dedicated four-crop identifier before selecting a disease model.
-                # Automatic correction is only applied when the crop probability is
-                # high and clearly separated from the runner-up. Otherwise, retain
-                # the user's selection and display an advisory warning.
-                crop_check = crop_identifier_summary(prediction_image, embedder)
-                effective_crop = selected_crop
-                if crop_check is None:
-                    st.warning(
-                        "The crop identifier could not map this image to a supported crop. "
-                        "PLANTCARE will use your selected crop; please verify it."
-                    )
-                else:
-                    suggested_crop = crop_check["crop"]
-                    crop_confidence = crop_check["probability"]
-                    crop_margin = crop_check["margin"]
-                    confident_crop_mismatch = (
-                        suggested_crop != selected_crop
-                        and crop_confidence is not None
-                        and crop_confidence >= 0.80
-                        and crop_margin is not None
-                        and crop_margin >= 0.25
-                    )
-                    if confident_crop_mismatch:
-                        effective_crop = suggested_crop
-                        st.warning(
-                            f"Crop selection corrected: you selected **{selected_crop}**, "
-                            f"but the dedicated crop identifier predicts **{suggested_crop}** "
-                            f"({crop_confidence:.1%} model probability). PLANTCARE will use the "
-                            f"{suggested_crop} disease model for this image."
-                        )
-                    elif suggested_crop != selected_crop:
-                        probability_text = (
-                            f" ({crop_confidence:.1%} model probability)"
-                            if crop_confidence is not None else ""
-                        )
-                        st.warning(
-                            f"The crop identifier suggests **{suggested_crop}**{probability_text}, "
-                            f"while you selected **{selected_crop}**. The disagreement is not "
-                            "strong enough to change models automatically; double-check your selection."
-                        )
-                    elif crop_confidence is not None:
-                        st.success(
-                            f"Crop check agrees: **{selected_crop}** "
-                            f"({crop_confidence:.1%} model probability)."
+                    if crop_check is None:
+                        crop_message = (
+                            "The crop identifier could not map this image to a supported crop. "
+                            "The selected crop model will be used; please verify the crop."
                         )
                     else:
-                        st.info(f"Crop identifier predicts **{suggested_crop}**; probability output is unavailable.")
+                        suggested_crop = crop_check["crop"]
+                        crop_confidence = crop_check["probability"]
+                        crop_margin = crop_check["margin"]
+                        confident_crop_mismatch = (
+                            suggested_crop != selected_crop
+                            and crop_confidence is not None
+                            and crop_confidence >= 0.80
+                            and crop_margin is not None
+                            and crop_margin >= 0.25
+                        )
+                        if confident_crop_mismatch:
+                            effective_crop = suggested_crop
+                            crop_message = (
+                                f"Crop selection corrected: you selected {selected_crop}, but "
+                                f"the crop identifier predicts {suggested_crop} "
+                                f"({crop_confidence:.1%} model probability). The {suggested_crop} "
+                                "disease model will be used."
+                            )
+                            crop_message_type = "warning"
+                        elif suggested_crop != selected_crop:
+                            probability_text = (
+                                f" ({crop_confidence:.1%} model probability)"
+                                if crop_confidence is not None else ""
+                            )
+                            crop_message = (
+                                f"The crop identifier suggests {suggested_crop}{probability_text}, "
+                                f"while you selected {selected_crop}. The disagreement is not "
+                                "strong enough to change models automatically; double-check your selection."
+                            )
+                            crop_message_type = "warning"
+                        elif crop_confidence is not None:
+                            crop_message = (
+                                f"Crop check agrees: {selected_crop} "
+                                f"({crop_confidence:.1%} model probability)."
+                            )
+                            crop_message_type = "success"
+                        else:
+                            crop_message = (
+                                f"Crop identifier predicts {suggested_crop}; probability output is unavailable."
+                            )
 
-                st.info(f"Using the **{effective_crop}** specialist disease model.")
-
-                with st.spinner("Running disease classification..."):
                     model = load_disease_model(effective_crop)
                     predicted_label, predicted_crop = predict_label(
                         prediction_image, model, embedder
                     )
+                    probabilities = model_probabilities(prediction_image, model, embedder)
+                    disease_info = disease_information(predicted_label)
 
-                st.markdown('<div class="section-eyebrow">03 · Model result</div>', unsafe_allow_html=True)
-                if predicted_crop is not None and predicted_crop != effective_crop:
-                    st.warning(
-                        "The specialist model's label contains a different crop name than the crop identifier selected. "
-                        "Please verify the model file and class labels before relying on this result."
-                    )
-                is_healthy = "healthy" in predicted_label.lower()
-                status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
-                st.markdown(
-                    f"""
-                    <div class="result-card">
-                      <div class="result-label">{status_text}</div>
-                      <div class="result-value">{pretty_label(predicted_label)}</div>
-                      <div style="color:#6b7e71;font-size:.88rem;">Crop used: {effective_crop} (user selected: {selected_crop})</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                probabilities = model_probabilities(prediction_image, model, embedder)
-                if probabilities is not None and predicted_label in probabilities:
-                    confidence = probabilities[predicted_label]
-                    st.metric("Model probability for predicted class", f"{confidence:.1%}")
-                    st.progress(confidence)
-                    st.caption("Model probability is not measured accuracy or a guarantee of correctness.")
-                    if confidence < 0.7:
-                        st.warning("Low model confidence. Try a clearer photo and verify the result.")
-                else:
-                    st.caption("Confidence unavailable: this model did not return usable probabilities.")
-                description, next_step = disease_report(predicted_label)
-                with st.expander("Disease report", expanded=True):
-                    st.markdown(f"**Predicted category:** {pretty_label(predicted_label)}")
-                    st.markdown(f"**Crop used:** {effective_crop}")
-                    st.write(description)
-                    st.markdown("**Suggested next step**")
-                    st.write(next_step)
-                    st.caption("Screening only. Confirm symptoms before making treatment decisions.")
-
-                report_lines = [
-                    "PLANTCARE — Plant Health Screening Report",
-                    "===========================================",
-                    "",
-                    f"User-selected crop: {selected_crop}",
-                    f"Crop identifier result: {crop_check['crop'] if crop_check else 'Unavailable'}",
-                    f"Crop used for disease model: {effective_crop}",
-                    f"Predicted category: {pretty_label(predicted_label)}",
-                    f"Model probability: {probabilities[predicted_label]:.1%}" if probabilities is not None and predicted_label in probabilities else "Model probability: unavailable",
-                    "",
-                    f"Observation: {description}",
-                    f"Suggested next step: {next_step}",
-                    "",
-                    "AI-generated screening suggestion only; not a confirmed diagnosis. Verify crop and symptoms before treatment.",
-                ]
-                st.download_button(
-                    "Download prediction report",
-                    data="\n".join(report_lines),
-                    file_name=f"PLANTCARE_{effective_crop.replace(' ', '_')}_report.txt",
-                    mime="text/plain",
-                    use_container_width=True,
-                )
-                st.success("Prediction completed.")
-
-
-                st.caption(
-                    "This is an AI-generated classification suggestion, not a confirmed plant diagnosis. "
-                    "Both image validation and disease classification can make mistakes, especially on field photographs "
-                    "that differ from the training images."
-                )
+                image_buffer = io.BytesIO()
+                report_image = prediction_image.convert("RGB").copy()
+                report_image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+                report_image.save(image_buffer, format="JPEG", quality=86, optimize=True)
+                st.session_state["plantcare_last_result"] = {
+                    "fingerprint": image_fingerprint,
+                    "selected_crop": selected_crop,
+                    "effective_crop": effective_crop,
+                    "crop_check": crop_check,
+                    "crop_message": crop_message,
+                    "crop_message_type": crop_message_type,
+                    "predicted_label": predicted_label,
+                    "predicted_crop": predicted_crop,
+                    "probabilities": probabilities,
+                    "disease_info": disease_info,
+                    "image_bytes": image_buffer.getvalue(),
+                    "filename": uploaded_file.name,
+                    "generated_at": datetime.now().astimezone().strftime("%d %B %Y, %I:%M %p %Z"),
+                }
         except FileNotFoundError as exc:
-            st.error(str(exc))
+            st.session_state["plantcare_last_error"] = {
+                "fingerprint": image_fingerprint,
+                "message": str(exc),
+            }
         except Exception as exc:
-            st.error(f"Prediction failed: {exc}")
-            st.caption(
-                "Check that both saved Orange models are in the same folder as app.py, "
-                "and that the installed package versions match the models."
+            st.session_state["plantcare_last_error"] = {
+                "fingerprint": image_fingerprint,
+                "message": f"Prediction failed: {exc}. Check that the saved Orange models are beside app.py and that the installed package versions match the models.",
+            }
+
+    last_error = st.session_state.get("plantcare_last_error")
+    if last_error and last_error.get("fingerprint") == image_fingerprint:
+        st.markdown("---")
+        st.markdown('<div class="section-eyebrow">02 · Image validation</div>', unsafe_allow_html=True)
+        st.error(last_error["message"])
+
+    result = st.session_state.get("plantcare_last_result")
+    if result and result.get("fingerprint") == image_fingerprint:
+        st.markdown("---")
+        st.markdown('<div class="section-eyebrow">02 · Image validation</div>', unsafe_allow_html=True)
+        st.success("Image passed the supported-leaf check.")
+        crop_message = result.get("crop_message")
+        if crop_message:
+            message_type = result.get("crop_message_type", "info")
+            getattr(st, message_type if message_type in {"info", "warning", "success"} else "info")(crop_message)
+        st.info(f"Using the **{result['effective_crop']}** specialist disease model.")
+
+        st.markdown('<div class="section-eyebrow">03 · Model result</div>', unsafe_allow_html=True)
+        predicted_label = result["predicted_label"]
+        effective_crop = result["effective_crop"]
+        probabilities = result.get("probabilities")
+        predicted_crop = result.get("predicted_crop")
+        is_healthy = "healthy" in predicted_label.lower()
+        status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
+        st.markdown(
+            f"""
+            <div class="result-card">
+              <div class="result-label">{html_escape(status_text)}</div>
+              <div class="result-value">{html_escape(pretty_label(predicted_label))}</div>
+              <div style="color:#6b7e71;font-size:.88rem;">Crop used: {html_escape(effective_crop)} (user selected: {html_escape(result['selected_crop'])})</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if predicted_crop is not None and predicted_crop != effective_crop:
+            st.warning(
+                "The specialist model's label contains a different crop name than the crop "
+                "identifier selected. Please verify the model file and class labels before relying on this result."
             )
+
+        probability = None
+        if probabilities is not None and predicted_label in probabilities:
+            probability = probabilities[predicted_label]
+            metric_col, note_col = st.columns([0.34, 0.66], vertical_alignment="center")
+            with metric_col:
+                st.metric("Model probability", f"{probability:.1%}")
+            with note_col:
+                st.progress(probability)
+                st.caption("Model probability is not measured accuracy or a guarantee of correctness.")
+            if probability < 0.7:
+                st.warning("Low model probability. Try a clearer photo and verify the result.")
+        else:
+            st.caption("Confidence unavailable: this model did not return usable probabilities.")
+
+        info = result["disease_info"]
+        st.markdown('<div class="section-eyebrow">04 · Learn about the result</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="section-title">{html_escape(info["heading"])}</div>', unsafe_allow_html=True)
+        st.markdown(
+            "<div class='section-copy'>General educational information related to the predicted class. "
+            "Symptoms can overlap, so use this as a starting point for checking the plant.</div>",
+            unsafe_allow_html=True,
+        )
+        overview_col, signs_col = st.columns(2, gap="large")
+        with overview_col:
+            st.markdown("**What this category means**")
+            st.write(info["overview"])
+        with signs_col:
+            st.markdown("**Signs to compare**")
+            st.write(info["signs"])
+        st.markdown("**Suggested next step**")
+        st.write(info["next_step"])
+        st.info(
+            "PLANTCARE is an educational screening prototype, not a confirmed diagnosis. "
+            "Confirm symptoms with a qualified local agricultural professional before making treatment decisions."
+        )
+
+        report_data = {
+            "selected_crop": result["selected_crop"],
+            "effective_crop": effective_crop,
+            "crop_identifier": result["crop_check"]["crop"] if result.get("crop_check") else "Unavailable",
+            "pretty_label": pretty_label(predicted_label),
+            "probability": probability,
+            "disease_info": info,
+            "image_bytes": result.get("image_bytes"),
+            "filename": result.get("filename", "Uploaded image"),
+            "generated_at": result.get("generated_at", "Not recorded"),
+        }
+        try:
+            pdf_bytes = create_pdf_report(report_data)
+            st.download_button(
+                "📄  Download prediction as PDF",
+                data=pdf_bytes,
+                file_name=f"PLANTCARE_{effective_crop.replace(' ', '_')}_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key=f"plantcare_pdf_{image_fingerprint[:12]}",
+            )
+        except ImportError:
+            st.error(
+                "PDF export needs ReportLab. Add `reportlab>=4.2,<5` to your existing requirements.txt, then redeploy."
+            )
+        except Exception as exc:
+            st.error(f"The prediction is available above, but the PDF could not be generated: {exc}")
+
+        st.success("Prediction completed. This result will remain visible while this image and crop selection stay the same.")
+
 else:
     st.markdown(
         "<div class='soft-card'><div class='mini-label'>Ready when you are</div><div class='mini-value'>Upload a leaf image to begin</div><p style='color:#718077;margin-bottom:0;font-size:.88rem;'>Choose one of the four supported crops and add a JPG or PNG photograph.</p></div>",
