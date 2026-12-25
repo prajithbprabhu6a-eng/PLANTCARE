@@ -406,6 +406,24 @@ st.markdown(
       .result-label { color:#65816b; text-transform:uppercase; letter-spacing:.15em; font-size:.69rem; font-weight:800; }
       .result-value { color:#194a35; font-family:'Manrope',sans-serif; font-size:clamp(1.45rem,3vw,2.1rem); font-weight:800; line-height:1.2; margin:.45rem 0; }
       .notice { color:#53675b; background:#f0f5ed; border-left:4px solid #76a982; padding:.8rem 1rem; border-radius:9px; font-size:.86rem; line-height:1.55; }
+      /* App-owned navigation and About page components. */
+      .nav-kicker { color:#718077; font-size:.68rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; margin:0 0 .25rem .15rem; }
+      div[data-testid="stRadio"] > label { display:none; }
+      div[data-testid="stRadio"] div[role="radiogroup"] { gap:.55rem; }
+      div[data-testid="stRadio"] div[role="radiogroup"] label { background:rgba(255,255,255,.78); border:1px solid #dce8dc; border-radius:999px; padding:.42rem 1rem; color:#385545 !important; }
+      div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) { background:#1e513d; border-color:#1e513d; color:#fff !important; box-shadow:0 5px 14px rgba(24,63,50,.14); }
+      div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) * { color:#fff !important; }
+      .about-panel { height:100%; background:rgba(255,255,255,.9); border:1px solid #e1eae0; border-radius:20px; padding:1.2rem 1.3rem; box-shadow:0 7px 22px rgba(28,61,43,.045); }
+      .about-panel h3 { margin:.2rem 0 .55rem 0; font-size:1.06rem; }
+      .about-panel p { color:#65766b; line-height:1.65; margin-bottom:0; font-size:.9rem; }
+      .about-icon { width:40px; height:40px; display:flex; align-items:center; justify-content:center; border-radius:13px; background:#e8f2e8; font-size:1.25rem; margin-bottom:.8rem; }
+      .team-card { min-height:116px; background:rgba(255,255,255,.92); border:1px solid #e0e9df; border-radius:17px; padding:1rem 1.05rem; margin-bottom:.75rem; box-shadow:0 6px 18px rgba(28,61,43,.04); }
+      .team-name { color:#183f32; font-family:'Manrope',sans-serif; font-size:.98rem; font-weight:800; line-height:1.35; }
+      .team-role { color:#718077; font-size:.79rem; margin-top:.42rem; }
+      .about-step { background:#f2f7f0; border:1px solid #e1eadf; border-radius:14px; padding:.85rem .9rem; min-height:95px; }
+      .about-step strong { color:#245b40; display:block; font-size:.88rem; margin-bottom:.3rem; }
+      .about-step span { color:#718077; font-size:.79rem; line-height:1.5; }
+      .about-note { background:#f0f5ed; border-left:4px solid #76a982; padding:.85rem 1rem; border-radius:10px; color:#53675b; font-size:.84rem; line-height:1.6; }
       .footer { color:#7c8b80; font-size:.78rem; text-align:center; padding:1.5rem 0 .3rem; }
       div.stButton > button[kind="primary"] { background:linear-gradient(90deg,#245e43,#347a52); border:0; border-radius:13px; padding:.72rem 1.15rem; font-weight:700; box-shadow:0 7px 18px rgba(37,97,66,.18); }
       div.stButton > button[kind="primary"]:hover { background:linear-gradient(90deg,#1d5039,#2d6e49); border:0; }
@@ -417,6 +435,127 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+
+# -----------------------------------------------------------------------------
+# Primary navigation and About page
+# -----------------------------------------------------------------------------
+st.markdown('<div class="nav-kicker">PLANTCARE workspace</div>', unsafe_allow_html=True)
+current_page = st.radio(
+    "Navigate PLANTCARE",
+    ["Disease Detection", "About PlantCare"],
+    horizontal=True,
+    label_visibility="collapsed",
+    key="plantcare_page_navigation",
+)
+
+if current_page == "About PlantCare":
+    st.markdown(
+        """
+        <div class="brand-row">
+          <div class="brand-mark">🌿</div>
+          <div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Plant health assistant</div></div>
+        </div>
+        <div class="hero">
+          <div class="hero-kicker">About the project</div>
+          <div class="hero-title">Helping make plant<br>health screening clearer.</div>
+          <div class="hero-copy">PLANTCARE is an image-based plant disease classification prototype. It analyses an uploaded leaf photograph and provides a model-generated category for supported crops.</div>
+          <div class="hero-tags"><span class="hero-tag">4 supported crops</span><span class="hero-tag">Image validation</span><span class="hero-tag">Orange · SqueezeNet + SVM</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="section-eyebrow">The project</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">What is PLANTCARE?</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-copy">A school AI project exploring how image classification can support an initial look at plant leaf health.</div>',
+        unsafe_allow_html=True,
+    )
+    info_left, info_right = st.columns(2, gap="large")
+    with info_left:
+        st.markdown(
+            """
+            <div class="about-panel">
+              <div class="about-icon">🌱</div>
+              <h3>Our purpose</h3>
+              <p>To build a simple tool that accepts leaf photographs and classifies them into disease or healthy categories learned by the selected crop model. The prototype is intended for educational demonstration and preliminary screening.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with info_right:
+        st.markdown(
+            """
+            <div class="about-panel">
+              <div class="about-icon">🧠</div>
+              <h3>How it works</h3>
+              <p>The application checks whether the image appears to show a supported leaf, identifies the crop, then runs the corresponding crop-specific classifier. It displays the predicted category and model probability when available.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown('<div class="section-eyebrow">Supported crops</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Four crop categories</div>', unsafe_allow_html=True)
+    crop_cols = st.columns(4, gap="medium")
+    crop_cards = [("🌽", "Corn"), ("🍅", "Tomato"), ("🫑", "Bell Pepper"), ("🥔", "Potato")]
+    for col, (emoji, crop_name) in zip(crop_cols, crop_cards):
+        with col:
+            st.markdown(
+                f'<div class="about-step"><strong>{emoji} {crop_name}</strong><span>Supported by a crop-specific disease classifier.</span></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown('<div class="section-eyebrow">The workflow</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">From photo to result</div>', unsafe_allow_html=True)
+    step_cols = st.columns(4, gap="medium")
+    steps = [
+        ("01 · Upload", "Choose a crop and add a clear leaf photograph."),
+        ("02 · Validate", "The image validator checks whether the upload is a supported leaf."),
+        ("03 · Classify", "The crop identifier and matching disease model analyse the image."),
+        ("04 · Review", "Read the predicted category and any available model probability."),
+    ]
+    for col, (heading, detail) in zip(step_cols, steps):
+        with col:
+            st.markdown(
+                f'<div class="about-step"><strong>{heading}</strong><span>{detail}</span></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown('<div class="section-eyebrow">The people behind the project</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Meet the team</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-copy">The team members and their project responsibilities.</div>',
+        unsafe_allow_html=True,
+    )
+    team_members = [
+        ("Prajith B Prabhu", "Project Leader"),
+        ("Abhinav Jayakumar", "Data Curator and Preprocessor"),
+        ("Akhil Sreeraj", "Model Developer"),
+        ("Harsh Chandra Nair", "Tester"),
+        ("Sreehari A.", "Video Editor"),
+    ]
+    team_cols = st.columns(3, gap="medium")
+    for index, (member_name, member_role) in enumerate(team_members):
+        with team_cols[index % 3]:
+            st.markdown(
+                f'<div class="team-card"><div class="team-name">{member_name}</div><div class="team-role">{member_role}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.markdown(
+        '<div class="about-note">PLANTCARE is an AI-based screening prototype, not a confirmed agricultural diagnosis. Predictions can be incorrect, especially when photographs differ from the images used to train the models. Verify symptoms and seek qualified agricultural advice before making treatment decisions.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="footer">PLANTCARE · A student project on image-based plant disease classification</div>',
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
 
 # -----------------------------------------------------------------------------
@@ -484,6 +623,7 @@ with _menu_col:
 # -----------------------------------------------------------------------------
 # Header and introduction
 # -----------------------------------------------------------------------------
+st.markdown("<div style='height:1px;background:#e0e9df;margin:.25rem 0 1.1rem 0;'></div>", unsafe_allow_html=True)
 st.markdown(
     """
     <div class="brand-row">
