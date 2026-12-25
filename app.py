@@ -11,6 +11,7 @@ import streamlit as st
 from PIL import Image, ImageOps
 
 from Orange.data import Domain, Table
+from Orange.base import Model
 from orangecontrib.imageanalytics.squeezenet_model import SqueezenetModel
 
 try:
@@ -26,6 +27,8 @@ APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = APP_DIR / "PlantCare_SVM.pkcls"
 POTATO_MODEL_PATH = APP_DIR / "Potato_SVM.pkcls"
 TOMATO_MODEL_PATH = APP_DIR / "Tomato_SVM.pkcls"
+CORN_MODEL_PATH = APP_DIR / "Corn_SVM.pkcls"
+BELL_PEPPER_MODEL_PATH = APP_DIR / "BellPepper_SVM.pkcls"
 VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
 
 CROP_OPTIONS = ["Select crop", "Corn", "Tomato", "Bell Pepper", "Potato"]
@@ -34,7 +37,7 @@ st.set_page_config(
     page_title="PLANTCARE | Plant Health",
     page_icon="🌿",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 
@@ -74,13 +77,41 @@ def load_tomato_model():
 
 
 @st.cache_resource(show_spinner=False)
+def load_corn_model():
+    """Load the Corn-specific SVM saved from Orange."""
+    if not CORN_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{CORN_MODEL_PATH.name} was not found. Place the Corn-specific "
+            "Orange model in the same folder as app.py."
+        )
+    with CORN_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
+def load_bell_pepper_model():
+    """Load the Bell Pepper-specific SVM saved from Orange."""
+    if not BELL_PEPPER_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{BELL_PEPPER_MODEL_PATH.name} was not found. Place the Bell Pepper-specific "
+            "Orange model in the same folder as app.py."
+        )
+    with BELL_PEPPER_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
 def load_disease_model(selected_crop: str):
-    """Choose crop-specific SVMs where available; use the original model for others."""
+    """Choose the saved crop-specific SVM for the selected crop."""
     if selected_crop == "Potato":
         return load_potato_model()
     if selected_crop == "Tomato":
         return load_tomato_model()
-    return load_model()
+    if selected_crop == "Corn":
+        return load_corn_model()
+    if selected_crop == "Bell Pepper":
+        return load_bell_pepper_model()
+    raise ValueError(f"Unsupported crop selection: {selected_crop}")
 
 
 @st.cache_resource(show_spinner=False)
@@ -197,6 +228,42 @@ def predict_class_label(image: Image.Image, model, embedder: SqueezenetModel) ->
         raise ValueError("The model returned an invalid class index.")
 
     return str(class_var.values[predicted_index])
+
+
+def model_probabilities(image, model, embedder):
+    """Return model-provided probabilities when available, otherwise None."""
+    try:
+        features = extract_features(image, embedder)
+        domain = Domain(model.original_domain.attributes)
+        data = Table.from_numpy(domain, X=features)
+        probs = np.asarray(model(data, Model.Probs), dtype=float).reshape(-1)
+        labels = list(model.domain.class_var.values)
+        if len(probs) != len(labels) or not np.all(np.isfinite(probs)):
+            return None
+        if np.any(probs < 0) or np.any(probs > 1) or not np.isclose(probs.sum(), 1, atol=0.02):
+            return None
+        return {str(label): float(prob) for label, prob in zip(labels, probs)}
+    except Exception:
+        return None
+
+
+def disease_report(label):
+    """General observation and next steps, not a confirmed diagnosis."""
+    name = label.lower().replace("_", " ")
+    if "healthy" in name:
+        return ("The model selected the healthy category.",
+                "Continue monitoring the plant. Check other leaves if symptoms appear.")
+    if "rust" in name:
+        return ("Rust diseases can cause coloured pustules or spots on leaves.",
+                "Inspect nearby leaves and seek local agricultural advice if symptoms spread.")
+    if "blight" in name:
+        return ("Blight categories are associated with areas of leaf tissue damage.",
+                "Inspect the plant and nearby plants. Consult a local agricultural expert to confirm the cause.")
+    if "spot" in name:
+        return ("Leaf spot categories are associated with discoloured patches on leaves.",
+                "Monitor affected leaves and seek confirmation before applying treatment.")
+    return ("The model selected a disease category.",
+            "Compare symptoms across the plant and consult a local agricultural expert for confirmation.")
 
 
 def predict_label(image: Image.Image, model, embedder: SqueezenetModel) -> tuple[str, Optional[str]]:
@@ -328,7 +395,7 @@ with st.sidebar:
     st.markdown(
         "1. Choose the crop.\n"
         "2. Upload a clear leaf photograph.\n"
-        "3. Optionally crop around one whole leaf.\n"
+        "3. Crop around one whole leaf (recommended).\n"
         "4. Select **Detect disease**."
     )
     st.divider()
@@ -341,7 +408,7 @@ with st.sidebar:
         "Include the whole leaf rather than only the damaged spot."
     )
     st.divider()
-    st.caption("Model pipeline: leaf-image validation, then SqueezeNet + SVM (Potato- and Tomato-specific models; original model for Corn and Bell Pepper).")
+    st.caption("Model pipeline: leaf-image validation, then the crop-specific SqueezeNet + SVM classifier selected by the user.")
 
 
 # -----------------------------------------------------------------------------
@@ -374,7 +441,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-left_col, right_col = st.columns([1.2, 0.8], gap="large")
+show_dashboard = st.toggle("Show photo guidance dashboard", value=False,
+                           help="Hide this panel for a wider workspace.")
+if show_dashboard:
+    left_col, right_col = st.columns([1.2, 0.8], gap="large")
+else:
+    left_col = st.container()
+    right_col = None
 
 with left_col:
     with st.container(border=True):
@@ -382,7 +455,7 @@ with left_col:
             "Which crop is in the photograph?",
             CROP_OPTIONS,
             index=0,
-            help="This lets PLANTCARE check that its predicted class belongs to the crop you selected.",
+            help="Choose the crop shown in the photograph. PLANTCARE will use that crop’s specialist model.",
         )
         uploaded_file = st.file_uploader(
             "Upload leaf image",
@@ -391,12 +464,13 @@ with left_col:
             key="plantcare_upload",
         )
         use_crop = st.checkbox(
-            "Crop the leaf manually before prediction",
-            value=False,
-            help="Use this when the leaf is small or surrounded by a lot of background.",
+            "Crop around one whole leaf before prediction (recommended)",
+            value=True,
+            help="Recommended for outdoor photographs: keep one complete leaf inside the crop and exclude most surrounding soil and foliage.",
         )
 
-with right_col:
+if right_col is not None:
+  with right_col:
     with st.container(border=True):
         st.markdown("#### A good photo works best")
         st.markdown(
@@ -405,7 +479,7 @@ with right_col:
         )
         st.markdown(" ")
         st.markdown("**What PLANTCARE checks**")
-        st.markdown("- Whether the image resembles a supported crop leaf\n- Crop selection and class consistency\n- Image size and brightness\n- Disease category predicted by the saved SVM")
+        st.markdown("- Whether the image resembles a supported crop leaf\n- Image framing and quality\n- Image size and brightness\n- Disease category predicted by the selected crop model")
 
 
 prediction_image: Optional[Image.Image] = None
@@ -459,6 +533,17 @@ if uploaded_file is not None:
                     st.warning(f"The cropper could not be displayed ({exc}). The original image will be used.")
                     prediction_image = original_image
 
+    with st.expander("Zoom preview — inspect leaf details", expanded=False):
+        st.caption("Visual inspection only. Zoom does not change the image used for prediction.")
+        zoom = st.slider("Zoom level", 1.0, 4.0, 2.0, 0.25)
+        x = st.slider("Horizontal position", 0, 100, 50)
+        y = st.slider("Vertical position", 0, 100, 50)
+        w, h = prediction_image.size
+        zw, zh = max(1, int(w / zoom)), max(1, int(h / zoom))
+        left, top = int((w - zw) * x / 100), int((h - zh) * y / 100)
+        detail = prediction_image.crop((left, top, left + zw, top + zh))
+        st.image(detail, caption="Magnified preview (not used for prediction)", width="stretch")
+
     for note in quality_notes:
         st.warning(note)
 
@@ -501,36 +586,16 @@ if uploaded_file is not None:
             else:
                 st.success("Image passed the supported-leaf check.")
 
-                # Advisory crop-selection cross-check using the original all-crop model.
-                # This is a warning aid only: the original model can also misclassify
-                # unfamiliar real-world images, so it must not block disease prediction.
-                with st.spinner("Checking that the selected crop looks consistent..."):
-                    crop_check_label, crop_check_crop = predict_label(
-                        prediction_image, load_model(), embedder
-                    )
-
-                if crop_check_crop is None:
-                    st.warning(
-                        "PLANTCARE could not associate the general model's top class "
-                        "with a supported crop. Double-check the selected crop and "
-                        "photograph before relying on the result."
-                    )
-                elif crop_check_crop != selected_crop:
-                    st.warning(
-                        f"Crop selection check disagrees: the general model suggests "
-                        f"**{crop_check_crop}** ({pretty_label(crop_check_label)}), "
-                        f"but you selected **{selected_crop}**. Please verify the "
-                        "crop. This check can also be wrong, so it is a warning, not "
-                        "a definitive identification."
-                    )
-                else:
-                    st.success(
-                        f"Crop selection check agrees with your selection: **{selected_crop}**."
-                    )
+                # Use the crop selected by the user to route to its specialist SVM.
+                # The original all-crop classifier has shown false crop mismatches
+                # on field photographs, so it is not used as an automatic crop gate.
+                st.info(
+                    f"Using the **{selected_crop}** specialist model. "
+                    "Please make sure the selected crop matches the uploaded leaf."
+                )
 
                 with st.spinner("Running disease classification..."):
-                    # Potato and Tomato use their crop-specific SVMs.
-                    # Corn and Bell Pepper continue using the original classifier.
+                    # All four crops use their saved crop-specific SVMs.
                     model = load_disease_model(selected_crop)
                     predicted_label, predicted_crop = predict_label(
                         prediction_image, model, embedder
@@ -566,6 +631,23 @@ if uploaded_file is not None:
                         """,
                         unsafe_allow_html=True,
                     )
+                    probabilities = model_probabilities(prediction_image, model, embedder)
+                    if probabilities is not None and predicted_label in probabilities:
+                        confidence = probabilities[predicted_label]
+                        st.metric("Model probability for predicted class", f"{confidence:.1%}")
+                        st.progress(confidence)
+                        st.caption("Model probability is not measured accuracy or a guarantee of correctness.")
+                        if confidence < 0.7:
+                            st.warning("Low model confidence. Try a clearer photo and verify the result.")
+                    else:
+                        st.caption("Confidence unavailable: this model did not return usable probabilities.")
+                    description, next_step = disease_report(predicted_label)
+                    with st.expander("Disease report", expanded=True):
+                        st.markdown(f"**Predicted category:** {pretty_label(predicted_label)}")
+                        st.write(description)
+                        st.markdown("**Suggested next step**")
+                        st.write(next_step)
+                        st.caption("Screening only. Confirm symptoms before making treatment decisions.")
                     st.success("Prediction completed.")
 
                 st.caption(
@@ -604,22 +686,11 @@ with st.expander("Model files and supported disease categories"):
         st.success("Tomato-specific disease model file found.")
     else:
         st.warning(f"Missing {TOMATO_MODEL_PATH.name}. Tomato predictions cannot run until this model is added beside app.py.")
-    try:
-        model_for_classes = load_model()
-        class_var = model_for_classes.domain.class_var
-        if class_var is not None:
-            labels = [str(value) for value in class_var.values]
-            grouped = {crop: [] for crop in ["Corn", "Tomato", "Bell Pepper", "Potato"]}
-            for label in labels:
-                crop = crop_from_label(label)
-                if crop in grouped:
-                    grouped[crop].append(pretty_label(label))
-            for crop, crop_labels in grouped.items():
-                if crop_labels:
-                    st.markdown(f"**{crop}**")
-                    st.write(" · ".join(crop_labels))
-    except Exception:
-        st.caption("Class list is unavailable until the saved model is loaded.")
+    for crop, path in [("Corn", CORN_MODEL_PATH), ("Bell Pepper", BELL_PEPPER_MODEL_PATH)]:
+        if path.exists():
+            st.success(f"{crop} model file found.")
+        else:
+            st.warning(f"Missing {path.name}.")
 
 st.markdown(
     "<div class='footer'>PLANTCARE · Orange Image Embedding with SqueezeNet and an SVM classifier<br>Uploaded images are processed for prediction by this app code and are not saved to local files.</div>",
