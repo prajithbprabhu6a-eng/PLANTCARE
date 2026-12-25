@@ -24,6 +24,8 @@ except ImportError:  # The app can still run without the optional cropper packag
 # -----------------------------------------------------------------------------
 APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = APP_DIR / "PlantCare_SVM.pkcls"
+POTATO_MODEL_PATH = APP_DIR / "Potato_SVM.pkcls"
+TOMATO_MODEL_PATH = APP_DIR / "Tomato_SVM.pkcls"
 VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
 
 CROP_OPTIONS = ["Select crop", "Corn", "Tomato", "Bell Pepper", "Potato"]
@@ -45,6 +47,40 @@ def load_model():
         )
     with MODEL_PATH.open("rb") as model_file:
         return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
+def load_potato_model():
+    """Load the experimental Potato-only SVM saved from Orange."""
+    if not POTATO_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{POTATO_MODEL_PATH.name} was not found. Place the saved Potato-specific "
+            "Orange model in the same folder as app.py."
+        )
+    with POTATO_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
+def load_tomato_model():
+    """Load the Tomato-only SVM saved from the Orange experiment."""
+    if not TOMATO_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{TOMATO_MODEL_PATH.name} was not found. Place the saved Tomato-specific "
+            "Orange model in the same folder as app.py."
+        )
+    with TOMATO_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
+
+
+@st.cache_resource(show_spinner=False)
+def load_disease_model(selected_crop: str):
+    """Choose crop-specific SVMs where available; use the original model for others."""
+    if selected_crop == "Potato":
+        return load_potato_model()
+    if selected_crop == "Tomato":
+        return load_tomato_model()
+    return load_model()
 
 
 @st.cache_resource(show_spinner=False)
@@ -305,7 +341,7 @@ with st.sidebar:
         "Include the whole leaf rather than only the damaged spot."
     )
     st.divider()
-    st.caption("Model pipeline: leaf-image validation, then Orange Image Embedding (SqueezeNet) + SVM.")
+    st.caption("Model pipeline: leaf-image validation, then SqueezeNet + SVM (Potato- and Tomato-specific models; original model for Corn and Bell Pepper).")
 
 
 # -----------------------------------------------------------------------------
@@ -464,8 +500,38 @@ if uploaded_file is not None:
                 )
             else:
                 st.success("Image passed the supported-leaf check.")
+
+                # Advisory crop-selection cross-check using the original all-crop model.
+                # This is a warning aid only: the original model can also misclassify
+                # unfamiliar real-world images, so it must not block disease prediction.
+                with st.spinner("Checking that the selected crop looks consistent..."):
+                    crop_check_label, crop_check_crop = predict_label(
+                        prediction_image, load_model(), embedder
+                    )
+
+                if crop_check_crop is None:
+                    st.warning(
+                        "PLANTCARE could not associate the general model's top class "
+                        "with a supported crop. Double-check the selected crop and "
+                        "photograph before relying on the result."
+                    )
+                elif crop_check_crop != selected_crop:
+                    st.warning(
+                        f"Crop selection check disagrees: the general model suggests "
+                        f"**{crop_check_crop}** ({pretty_label(crop_check_label)}), "
+                        f"but you selected **{selected_crop}**. Please verify the "
+                        "crop. This check can also be wrong, so it is a warning, not "
+                        "a definitive identification."
+                    )
+                else:
+                    st.success(
+                        f"Crop selection check agrees with your selection: **{selected_crop}**."
+                    )
+
                 with st.spinner("Running disease classification..."):
-                    model = load_model()
+                    # Potato and Tomato use their crop-specific SVMs.
+                    # Corn and Bell Pepper continue using the original classifier.
+                    model = load_disease_model(selected_crop)
                     predicted_label, predicted_crop = predict_label(
                         prediction_image, model, embedder
                     )
@@ -530,6 +596,14 @@ with st.expander("Model files and supported disease categories"):
         st.success("Leaf validator model file found.")
     else:
         st.warning(f"Missing {VALIDATOR_MODEL_PATH.name}. Disease detection will not run until the validator model is added beside app.py.")
+    if POTATO_MODEL_PATH.exists():
+        st.success("Potato-specific disease model file found.")
+    else:
+        st.warning(f"Missing {POTATO_MODEL_PATH.name}. Potato predictions cannot run until this model is added beside app.py.")
+    if TOMATO_MODEL_PATH.exists():
+        st.success("Tomato-specific disease model file found.")
+    else:
+        st.warning(f"Missing {TOMATO_MODEL_PATH.name}. Tomato predictions cannot run until this model is added beside app.py.")
     try:
         model_for_classes = load_model()
         class_var = model_for_classes.domain.class_var
