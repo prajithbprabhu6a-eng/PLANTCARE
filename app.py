@@ -30,6 +30,7 @@ TOMATO_MODEL_PATH = APP_DIR / "Tomato_SVM.pkcls"
 CORN_MODEL_PATH = APP_DIR / "Corn_SVM.pkcls"
 BELL_PEPPER_MODEL_PATH = APP_DIR / "BellPepper_SVM.pkcls"
 VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
+CROP_IDENTIFIER_MODEL_PATH = APP_DIR / "Crop_Identifier_SVM.pkcls"
 
 CROP_OPTIONS = ["Select crop", "Corn", "Tomato", "Bell Pepper", "Potato"]
 
@@ -112,6 +113,18 @@ def load_disease_model(selected_crop: str):
     if selected_crop == "Bell Pepper":
         return load_bell_pepper_model()
     raise ValueError(f"Unsupported crop selection: {selected_crop}")
+
+
+@st.cache_resource(show_spinner=False)
+def load_crop_identifier_model():
+    """Load the dedicated four-crop identifier trained in Orange."""
+    if not CROP_IDENTIFIER_MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"{CROP_IDENTIFIER_MODEL_PATH.name} was not found. Save the four-crop "
+            "identifier from Orange and place it beside app.py."
+        )
+    with CROP_IDENTIFIER_MODEL_PATH.open("rb") as model_file:
+        return pickle.load(model_file)
 
 
 @st.cache_resource(show_spinner=False)
@@ -247,6 +260,30 @@ def model_probabilities(image, model, embedder):
         return None
 
 
+def crop_identifier_summary(image: Image.Image, embedder: SqueezenetModel):
+    """Identify the crop with the dedicated four-class crop SVM."""
+    crop_model = load_crop_identifier_model()
+    predicted_label = predict_class_label(image, crop_model, embedder)
+    predicted_crop = crop_from_label(predicted_label)
+    if predicted_crop is None:
+        return None
+
+    probabilities = model_probabilities(image, crop_model, embedder)
+    confidence = probabilities.get(predicted_label) if probabilities else None
+    margin = None
+    if probabilities:
+        ranked = sorted(probabilities.values(), reverse=True)
+        if len(ranked) >= 2:
+            margin = float(ranked[0] - ranked[1])
+
+    return {
+        "crop": predicted_crop,
+        "label": predicted_label,
+        "probability": confidence,
+        "margin": margin,
+    }
+
+
 def disease_report(label):
     """General observation and next steps, not a confirmed diagnosis."""
     name = label.lower().replace("_", " ")
@@ -340,7 +377,11 @@ st.markdown(
       [data-testid="stFileUploader"] button {
         color:#385545 !important;
       }
-      [data-testid="stHeader"] { background:rgba(247,248,244,.76); }
+      /* Hide Streamlit's native Share/star/edit/three-dot toolbar. */
+      header[data-testid="stHeader"] { display:none !important; height:0 !important; }
+      div[data-testid="stToolbar"] { display:none !important; height:0 !important; }
+      #MainMenu { visibility:hidden !important; }
+      footer { visibility:hidden !important; }
       [data-testid="stSidebar"] { background:#eef4ed; border-right:1px solid #dce8dc; }
       .block-container { max-width:1240px; padding-top:2rem; padding-bottom:3.5rem; }
       h1,h2,h3 { font-family:'Manrope',sans-serif !important; color:var(--forest); letter-spacing:-.035em; }
@@ -402,13 +443,42 @@ with st.sidebar:
     st.markdown("### Supported crops")
     st.markdown("🌽 Corn  ·  🍅 Tomato  ·  🫑 Bell pepper  ·  🥔 Potato")
     st.divider()
-    st.markdown("### Photo tips")
-    st.caption(
-        "Use one leaf in focus, even lighting and minimal obstruction. "
-        "Include the whole leaf rather than only the damaged spot."
-    )
-    st.divider()
     st.caption("Model pipeline: leaf-image validation, then the crop-specific SqueezeNet + SVM classifier selected by the user.")
+
+
+# -----------------------------------------------------------------------------
+# Top-right PLANTCARE dashboard menu
+# -----------------------------------------------------------------------------
+# This is an app-owned three-dot menu. It does not alter Streamlit's native
+# toolbar/menu. The popover opens on demand and stays out of the main workspace.
+_menu_spacer, _menu_col = st.columns([0.91, 0.09], vertical_alignment="center")
+with _menu_col:
+    with st.popover("⋮", help="Open the PLANTCARE dashboard", use_container_width=True):
+        st.markdown("### PLANTCARE dashboard")
+        st.caption("Project overview and model availability")
+        _model_rows = [
+            ("Four-crop identifier", CROP_IDENTIFIER_MODEL_PATH),
+            ("Leaf validator", VALIDATOR_MODEL_PATH),
+            ("Tomato specialist", TOMATO_MODEL_PATH),
+            ("Potato specialist", POTATO_MODEL_PATH),
+            ("Corn specialist", CORN_MODEL_PATH),
+            ("Bell Pepper specialist", BELL_PEPPER_MODEL_PATH),
+            ("Legacy all-crop model (reference only)", MODEL_PATH),
+        ]
+        _available_models = sum(path.exists() for _, path in _model_rows)
+        _m1, _m2 = st.columns(2)
+        _m1.metric("Supported crops", "4")
+        _m2.metric("Model files", f"{_available_models}/{len(_model_rows)}")
+        st.markdown("**Model status**")
+        for _model_name, _model_path in _model_rows:
+            if _model_path.exists():
+                st.markdown(f"✅ {_model_name}")
+            else:
+                st.markdown(f"⚠️ {_model_name} — file not found")
+        st.divider()
+        st.markdown("**Analysis workflow**")
+        st.markdown("1. Upload and frame one whole leaf.\n2. Validate the leaf image.\n3. Identify the crop with the four-crop model.\n4. Run the matching disease specialist and review the report.")
+        st.caption("Model probabilities, when available, are not the same as measured accuracy.")
 
 
 # -----------------------------------------------------------------------------
@@ -441,45 +511,24 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-show_dashboard = st.toggle("Show photo guidance dashboard", value=False,
-                           help="Hide this panel for a wider workspace.")
-if show_dashboard:
-    left_col, right_col = st.columns([1.2, 0.8], gap="large")
-else:
-    left_col = st.container()
-    right_col = None
-
-with left_col:
-    with st.container(border=True):
-        selected_crop = st.selectbox(
-            "Which crop is in the photograph?",
-            CROP_OPTIONS,
-            index=0,
-            help="Choose the crop shown in the photograph. PLANTCARE will use that crop’s specialist model.",
-        )
-        uploaded_file = st.file_uploader(
-            "Upload leaf image",
-            type=["jpg", "jpeg", "png"],
-            help="Supported formats: JPG, JPEG and PNG.",
-            key="plantcare_upload",
-        )
-        use_crop = st.checkbox(
-            "Crop around one whole leaf before prediction (recommended)",
-            value=True,
-            help="Recommended for outdoor photographs: keep one complete leaf inside the crop and exclude most surrounding soil and foliage.",
-        )
-
-if right_col is not None:
-  with right_col:
-    with st.container(border=True):
-        st.markdown("#### A good photo works best")
-        st.markdown(
-            "<div class='notice'>Keep the leaf in focus, use even lighting and include the whole leaf. Avoid strong shadows, glare and multiple overlapping leaves.</div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown(" ")
-        st.markdown("**What PLANTCARE checks**")
-        st.markdown("- Whether the image resembles a supported crop leaf\n- Image framing and quality\n- Image size and brightness\n- Disease category predicted by the selected crop model")
+with st.container(border=True):
+    selected_crop = st.selectbox(
+        "Which crop is in the photograph?",
+        CROP_OPTIONS,
+        index=0,
+        help="Choose the crop shown in the photograph. PLANTCARE will use that crop’s specialist model.",
+    )
+    uploaded_file = st.file_uploader(
+        "Upload leaf image",
+        type=["jpg", "jpeg", "png"],
+        help="Supported formats: JPG, JPEG and PNG.",
+        key="plantcare_upload",
+    )
+    use_crop = st.checkbox(
+        "Crop around one whole leaf before prediction (recommended)",
+        value=True,
+        help="Recommended for outdoor photographs: keep one complete leaf inside the crop and exclude most surrounding soil and foliage.",
+    )
 
 
 prediction_image: Optional[Image.Image] = None
@@ -586,69 +635,123 @@ if uploaded_file is not None:
             else:
                 st.success("Image passed the supported-leaf check.")
 
-                # Use the crop selected by the user to route to its specialist SVM.
-                # The original all-crop classifier has shown false crop mismatches
-                # on field photographs, so it is not used as an automatic crop gate.
-                st.info(
-                    f"Using the **{selected_crop}** specialist model. "
-                    "Please make sure the selected crop matches the uploaded leaf."
-                )
+                # Use the dedicated four-crop identifier before selecting a disease model.
+                # Automatic correction is only applied when the crop probability is
+                # high and clearly separated from the runner-up. Otherwise, retain
+                # the user's selection and display an advisory warning.
+                crop_check = crop_identifier_summary(prediction_image, embedder)
+                effective_crop = selected_crop
+                if crop_check is None:
+                    st.warning(
+                        "The crop identifier could not map this image to a supported crop. "
+                        "PLANTCARE will use your selected crop; please verify it."
+                    )
+                else:
+                    suggested_crop = crop_check["crop"]
+                    crop_confidence = crop_check["probability"]
+                    crop_margin = crop_check["margin"]
+                    confident_crop_mismatch = (
+                        suggested_crop != selected_crop
+                        and crop_confidence is not None
+                        and crop_confidence >= 0.80
+                        and crop_margin is not None
+                        and crop_margin >= 0.25
+                    )
+                    if confident_crop_mismatch:
+                        effective_crop = suggested_crop
+                        st.warning(
+                            f"Crop selection corrected: you selected **{selected_crop}**, "
+                            f"but the dedicated crop identifier predicts **{suggested_crop}** "
+                            f"({crop_confidence:.1%} model probability). PLANTCARE will use the "
+                            f"{suggested_crop} disease model for this image."
+                        )
+                    elif suggested_crop != selected_crop:
+                        probability_text = (
+                            f" ({crop_confidence:.1%} model probability)"
+                            if crop_confidence is not None else ""
+                        )
+                        st.warning(
+                            f"The crop identifier suggests **{suggested_crop}**{probability_text}, "
+                            f"while you selected **{selected_crop}**. The disagreement is not "
+                            "strong enough to change models automatically; double-check your selection."
+                        )
+                    elif crop_confidence is not None:
+                        st.success(
+                            f"Crop check agrees: **{selected_crop}** "
+                            f"({crop_confidence:.1%} model probability)."
+                        )
+                    else:
+                        st.info(f"Crop identifier predicts **{suggested_crop}**; probability output is unavailable.")
+
+                st.info(f"Using the **{effective_crop}** specialist disease model.")
 
                 with st.spinner("Running disease classification..."):
-                    # All four crops use their saved crop-specific SVMs.
-                    model = load_disease_model(selected_crop)
+                    model = load_disease_model(effective_crop)
                     predicted_label, predicted_crop = predict_label(
                         prediction_image, model, embedder
                     )
 
                 st.markdown('<div class="section-eyebrow">03 · Model result</div>', unsafe_allow_html=True)
-                if predicted_crop is None:
+                if predicted_crop is not None and predicted_crop != effective_crop:
                     st.warning(
-                        "The disease model returned a class label that could not be matched to one of the four supported crops. "
-                        "No disease result is being displayed."
+                        "The specialist model's label contains a different crop name than the crop identifier selected. "
+                        "Please verify the model file and class labels before relying on this result."
                     )
-                    st.code(predicted_label)
-                elif predicted_crop != selected_crop:
-                    st.error("Crop mismatch — result not accepted")
-                    st.markdown(
-                        f"The model's top class is **{pretty_label(predicted_label)}** "
-                        f"({predicted_crop}), but you selected **{selected_crop}**."
-                    )
-                    st.info(
-                        "Check that the selected crop is correct and that the photograph clearly shows one leaf. "
-                        "PLANTCARE is not displaying this as a disease result because the crop types disagree."
-                    )
+                is_healthy = "healthy" in predicted_label.lower()
+                status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
+                st.markdown(
+                    f"""
+                    <div class="result-card">
+                      <div class="result-label">{status_text}</div>
+                      <div class="result-value">{pretty_label(predicted_label)}</div>
+                      <div style="color:#6b7e71;font-size:.88rem;">Crop used: {effective_crop} (user selected: {selected_crop})</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                probabilities = model_probabilities(prediction_image, model, embedder)
+                if probabilities is not None and predicted_label in probabilities:
+                    confidence = probabilities[predicted_label]
+                    st.metric("Model probability for predicted class", f"{confidence:.1%}")
+                    st.progress(confidence)
+                    st.caption("Model probability is not measured accuracy or a guarantee of correctness.")
+                    if confidence < 0.7:
+                        st.warning("Low model confidence. Try a clearer photo and verify the result.")
                 else:
-                    is_healthy = "healthy" in predicted_label.lower()
-                    status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
-                    st.markdown(
-                        f"""
-                        <div class="result-card">
-                          <div class="result-label">{status_text}</div>
-                          <div class="result-value">{pretty_label(predicted_label)}</div>
-                          <div style="color:#6b7e71;font-size:.88rem;">Crop selected: {selected_crop}</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    probabilities = model_probabilities(prediction_image, model, embedder)
-                    if probabilities is not None and predicted_label in probabilities:
-                        confidence = probabilities[predicted_label]
-                        st.metric("Model probability for predicted class", f"{confidence:.1%}")
-                        st.progress(confidence)
-                        st.caption("Model probability is not measured accuracy or a guarantee of correctness.")
-                        if confidence < 0.7:
-                            st.warning("Low model confidence. Try a clearer photo and verify the result.")
-                    else:
-                        st.caption("Confidence unavailable: this model did not return usable probabilities.")
-                    description, next_step = disease_report(predicted_label)
-                    with st.expander("Disease report", expanded=True):
-                        st.markdown(f"**Predicted category:** {pretty_label(predicted_label)}")
-                        st.write(description)
-                        st.markdown("**Suggested next step**")
-                        st.write(next_step)
-                        st.caption("Screening only. Confirm symptoms before making treatment decisions.")
-                    st.success("Prediction completed.")
+                    st.caption("Confidence unavailable: this model did not return usable probabilities.")
+                description, next_step = disease_report(predicted_label)
+                with st.expander("Disease report", expanded=True):
+                    st.markdown(f"**Predicted category:** {pretty_label(predicted_label)}")
+                    st.markdown(f"**Crop used:** {effective_crop}")
+                    st.write(description)
+                    st.markdown("**Suggested next step**")
+                    st.write(next_step)
+                    st.caption("Screening only. Confirm symptoms before making treatment decisions.")
+
+                report_lines = [
+                    "PLANTCARE — Plant Health Screening Report",
+                    "===========================================",
+                    "",
+                    f"User-selected crop: {selected_crop}",
+                    f"Crop identifier result: {crop_check['crop'] if crop_check else 'Unavailable'}",
+                    f"Crop used for disease model: {effective_crop}",
+                    f"Predicted category: {pretty_label(predicted_label)}",
+                    f"Model probability: {probabilities[predicted_label]:.1%}" if probabilities is not None and predicted_label in probabilities else "Model probability: unavailable",
+                    "",
+                    f"Observation: {description}",
+                    f"Suggested next step: {next_step}",
+                    "",
+                    "AI-generated screening suggestion only; not a confirmed diagnosis. Verify crop and symptoms before treatment.",
+                ]
+                st.download_button(
+                    "Download prediction report",
+                    data="\n".join(report_lines),
+                    file_name=f"PLANTCARE_{effective_crop.replace(' ', '_')}_report.txt",
+                    mime="text/plain",
+                    use_container_width=True,
+                )
+                st.success("Prediction completed.")
+
 
                 st.caption(
                     "This is an AI-generated classification suggestion, not a confirmed plant diagnosis. "
@@ -686,6 +789,10 @@ with st.expander("Model files and supported disease categories"):
         st.success("Tomato-specific disease model file found.")
     else:
         st.warning(f"Missing {TOMATO_MODEL_PATH.name}. Tomato predictions cannot run until this model is added beside app.py.")
+    if CROP_IDENTIFIER_MODEL_PATH.exists():
+        st.success("Four-crop identifier model file found.")
+    else:
+        st.warning(f"Missing {CROP_IDENTIFIER_MODEL_PATH.name}. Crop verification will not run until this model is added beside app.py.")
     for crop, path in [("Corn", CORN_MODEL_PATH), ("Bell Pepper", BELL_PEPPER_MODEL_PATH)]:
         if path.exists():
             st.success(f"{crop} model file found.")
