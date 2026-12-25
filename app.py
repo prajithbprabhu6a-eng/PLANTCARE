@@ -1048,16 +1048,6 @@ if uploaded_file is not None:
     if selected_crop == "Select crop":
         st.info("Choose the crop type above before running detection.")
 
-    detect_col, clear_col = st.columns([1, 0.32])
-    with detect_col:
-        detect_clicked = st.button(
-            "🌿  Detect disease",
-            type="primary",
-            use_container_width=True,
-            disabled=(selected_crop == "Select crop"),
-        )
-    with clear_col:
-        st.button("Clear", use_container_width=True, on_click=clear_uploaded_image)
 
     # Include the chosen crop and the actual framed image in the fingerprint. This
     # keeps the latest prediction visible across Streamlit reruns, but hides it when
@@ -1076,9 +1066,15 @@ if uploaded_file is not None:
             type="primary",
             use_container_width=True,
             disabled=(selected_crop == "Select crop"),
+            key="plantcare_detect_disease",
         )
     with clear_col:
-        st.button("Clear", use_container_width=True, on_click=clear_uploaded_image)
+        st.button(
+            "Clear",
+            use_container_width=True,
+            on_click=clear_uploaded_image,
+            key="plantcare_clear_upload",
+        )
 
     if detect_clicked:
         st.session_state.pop("plantcare_last_result", None)
