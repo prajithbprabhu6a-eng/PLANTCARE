@@ -768,6 +768,16 @@ st.markdown(
       [data-testid="stSidebar"] > div:first-child { padding-top:1.1rem; }
       .sidebar-brand { margin-bottom:1.25rem; }
       .sidebar-kicker { color:#789080; font-size:.66rem; font-weight:800; letter-spacing:.16em; margin:.15rem 0 .55rem .2rem; }
+      .sidebar-nav-hint { color:#738477; font-size:.76rem; line-height:1.45; padding:.1rem .2rem .3rem; }
+      .main-nav-heading { color:#718077; font-size:.68rem; font-weight:800; letter-spacing:.16em; margin:.15rem 0 .4rem .15rem; }
+      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] {
+        display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:.45rem;
+        background:rgba(255,255,255,.72); border:1px solid #e0e9df;
+        border-radius:16px; padding:.55rem .65rem;
+      }
+      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] label {
+        margin:0; border-radius:999px; padding:.48rem .82rem;
+      }
       .sidebar-subkicker { margin-top:1rem; }
       .sidebar-divider { height:1px; background:#dce7dc; margin:.7rem 0 1rem; }
       [data-testid="stSidebar"] [data-testid="stRadio"] > label { display:none; }
@@ -815,11 +825,9 @@ with st.sidebar:
         '<div class="brand-row sidebar-brand"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Plant health workspace</div></div></div><div class="sidebar-kicker">WORKSPACE</div>',
         unsafe_allow_html=True,
     )
-    current_page = st.radio(
-        "Navigate PLANTCARE",
-        ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
-        label_visibility="collapsed",
-        key="plantcare_page_navigation",
+    st.markdown(
+        '<div class="sidebar-nav-hint">Use the page navigation above the workspace to open each PlantCare section.</div>',
+        unsafe_allow_html=True,
     )
 
     st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
@@ -896,8 +904,23 @@ with st.sidebar:
 
 
 # -----------------------------------------------------------------------------
-# Primary page content
+# Primary page navigation and content
 # -----------------------------------------------------------------------------
+# Keep page navigation in the main workspace so it remains visible even when
+# a visitor has collapsed the Streamlit sidebar. The project dashboard stays
+# in the sidebar, as requested.
+st.markdown(
+    '<div class="main-nav-heading">EXPLORE PLANTCARE</div>',
+    unsafe_allow_html=True,
+)
+current_page = st.radio(
+    "PlantCare sections",
+    ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
+    horizontal=True,
+    label_visibility="collapsed",
+    key="plantcare_main_navigation",
+)
+st.markdown('<div style="height:.35rem"></div>', unsafe_allow_html=True)
 
 if current_page == "Disease Library":
     st.markdown(
