@@ -747,6 +747,19 @@ st.markdown(
       div.stButton > button[kind="primary"] { background:linear-gradient(90deg,#245e43,#347a52); border:0; border-radius:13px; padding:.72rem 1.15rem; font-weight:700; box-shadow:0 7px 18px rgba(37,97,66,.18); }
       div.stButton > button[kind="primary"]:hover { background:linear-gradient(90deg,#1d5039,#2d6e49); border:0; }
       div[data-testid="stFileUploader"] { background:#fbfdf9; border:1px dashed #a9c5ad; border-radius:16px; padding:.55rem; }
+      /* Responsive app navigation and the additional learning pages. */
+      div[data-testid="stRadio"] div[role="radiogroup"] { flex-wrap:wrap; }
+      .page-hero { background:linear-gradient(120deg,#173f31 0%,#245c43 68%,#3b805b 100%); color:#fff; border-radius:24px; padding:1.55rem 1.8rem; margin:.45rem 0 1.35rem; box-shadow:0 14px 35px rgba(28,75,53,.13); }
+      .page-hero .eyebrow { color:#c4e0ca; font-size:.72rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; margin-bottom:.45rem; }
+      .page-hero .heading { color:#fff; font-family:'Manrope',sans-serif; font-size:clamp(1.65rem,3vw,2.35rem); font-weight:800; letter-spacing:-.045em; line-height:1.12; }
+      .page-hero .copy { color:#e5f0e7; font-size:.94rem; line-height:1.6; max-width:800px; margin-top:.55rem; }
+      .learn-card { background:rgba(255,255,255,.9); border:1px solid #e0e9df; border-radius:18px; padding:1.05rem 1.1rem; min-height:132px; box-shadow:0 6px 18px rgba(28,61,43,.035); }
+      .learn-card .card-icon { font-size:1.3rem; margin-bottom:.4rem; }
+      .learn-card .card-title { color:#204a36; font-family:'Manrope',sans-serif; font-weight:800; font-size:.99rem; margin-bottom:.3rem; }
+      .learn-card .card-copy { color:#687a70; font-size:.85rem; line-height:1.55; }
+      .tip-good { border-left:4px solid #54936b; background:#edf5ed; color:#385545; padding:.85rem 1rem; border-radius:10px; line-height:1.55; }
+      .tip-caution { border-left:4px solid #c49b4c; background:#fbf6e9; color:#66552f; padding:.85rem 1rem; border-radius:10px; line-height:1.55; }
+      .page-section { color:#183f32; font-family:'Manrope',sans-serif; font-weight:800; font-size:1.15rem; margin:.8rem 0 .55rem; }
       div[data-testid="stSelectbox"] label, div[data-testid="stRadio"] label { color:#385545; font-weight:600; }
       [data-testid="stMetric"] { background:#fff; border:1px solid #e2ebe0; padding:13px 15px; border-radius:15px; }
       hr { border-color:#e0e9df; }
@@ -762,13 +775,162 @@ st.markdown(
 st.markdown('<div class="nav-kicker">PLANTCARE workspace</div>', unsafe_allow_html=True)
 current_page = st.radio(
     "Navigate PLANTCARE",
-    ["Disease Detection", "About PlantCare"],
+    ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
     horizontal=True,
     label_visibility="collapsed",
     key="plantcare_page_navigation",
 )
 
-if current_page == "About PlantCare":
+if current_page == "Disease Library":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Crop knowledge centre</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Reference centre</div><div class="heading">Disease library</div><div class="copy">Explore the categories supported by the current PLANTCARE classifiers. Use the symptom notes as educational references, not as proof of a disease.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    disease_catalog = {
+        "Corn": [
+            ("Common Rust", "Corn_(maize)___Common_rust_"),
+            ("Gray Leaf Spot", "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot"),
+            ("Northern Leaf Blight", "Corn_(maize)___Northern_Leaf_Blight"),
+            ("Healthy", "Corn_(maize)___healthy"),
+        ],
+        "Tomato": [
+            ("Bacterial Spot", "Tomato___Bacterial_spot"),
+            ("Early Blight", "Tomato___Early_blight"),
+            ("Late Blight", "Tomato___Late_blight"),
+            ("Healthy", "Tomato___healthy"),
+        ],
+        "Potato": [
+            ("Early Blight", "Potato___Early_blight"),
+            ("Late Blight", "Potato___Late_blight"),
+            ("Healthy", "Potato___healthy"),
+        ],
+        "Bell Pepper": [
+            ("Bacterial Spot", "Pepper,_bell___Bacterial_spot"),
+            ("Healthy", "Pepper,_bell___healthy"),
+        ],
+    }
+    filter_col, search_col = st.columns([0.38, 0.62], gap="medium")
+    with filter_col:
+        library_crop = st.selectbox("Filter by crop", ["All crops", *disease_catalog.keys()], key="plantcare_library_crop")
+    with search_col:
+        library_search = st.text_input("Search categories", placeholder="Try ‘late blight’ or ‘rust’", key="plantcare_library_search").strip().lower()
+    crops_to_show = disease_catalog if library_crop == "All crops" else {library_crop: disease_catalog[library_crop]}
+    visible_entries = 0
+    for crop_name, entries in crops_to_show.items():
+        filtered_entries = [(category_name, class_label) for category_name, class_label in entries if not library_search or library_search in category_name.lower() or library_search in crop_name.lower()]
+        if not filtered_entries:
+            continue
+        visible_entries += len(filtered_entries)
+        st.markdown(f'<div class="page-section">{html_escape(crop_name)}</div>', unsafe_allow_html=True)
+        cols = st.columns(2, gap="medium")
+        for index, (category_name, class_label) in enumerate(filtered_entries):
+            info = disease_information(class_label)
+            with cols[index % 2]:
+                with st.expander(f"{'🌿' if category_name == 'Healthy' else '🔎'}  {category_name}", expanded=False):
+                    st.markdown(f"**{html_escape(info['heading'])}**")
+                    st.write(info["overview"])
+                    st.markdown("**Signs to compare**")
+                    st.write(info["signs"])
+                    st.markdown("**Suggested next step**")
+                    st.write(info["next_step"])
+    if visible_entries == 0:
+        st.info("No categories match that search. Try another disease name or choose All crops.")
+    st.markdown(
+        '<div class="tip-caution"><strong>Important:</strong> A category appearing in this library means it is part of the model label set. It does not mean PLANTCARE can detect every disease affecting that crop. Similar symptoms can have different causes.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="footer">PLANTCARE · Educational crop reference</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "Photo Guide":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Image capture guide</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Before you upload</div><div class="heading">A better photo starts with a clear leaf.</div><div class="copy">The quality and framing of the photograph can affect an image classifier. These simple checks help provide a more useful image for screening.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    guide_cols = st.columns(2, gap="medium")
+    guide_cards = [
+        ("☀️", "Use even light", "Photograph in bright, indirect daylight. Avoid deep shadows, strong glare and flash reflections."),
+        ("🍃", "Show one clear leaf", "Keep one whole leaf or one clearly affected section visible. Make sure the leaf is in focus."),
+        ("📷", "Keep the camera steady", "Avoid motion blur. Tap to focus on the leaf and use a high-resolution original photo."),
+        ("🧹", "Reduce distractions", "Keep fingers, labels and unrelated objects out of the frame. A simple background can make the leaf easier to inspect."),
+    ]
+    for i, (icon, title, detail) in enumerate(guide_cards):
+        with guide_cols[i % 2]:
+            st.markdown(f'<div class="learn-card"><div class="card-icon">{icon}</div><div class="card-title">{title}</div><div class="card-copy">{detail}</div></div>', unsafe_allow_html=True)
+            st.write("")
+    st.markdown('<div class="page-section">Before pressing Detect disease</div>', unsafe_allow_html=True)
+    st.markdown(
+        """<div class="tip-good">✓ Confirm that the selected crop matches the leaf in the photograph.<br>✓ Check that disease symptoms are visible and the image is not blurry.<br>✓ Use the crop tool to focus on the leaf when the background is distracting.</div>""",
+        unsafe_allow_html=True,
+    )
+    st.markdown("")
+    st.markdown(
+        """<div class="tip-caution">Avoid heavily edited, filtered or compressed images. If the plant has several different symptoms, take separate photographs and assess them individually. A photo alone may not be enough to identify the cause.</div>""",
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="footer">PLANTCARE · Photo guidance for image-based screening</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "How It Works":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Behind the prediction</div></div></div>
+        <div class="page-hero"><div class="eyebrow">The workflow</div><div class="heading">From leaf photograph to screening result.</div><div class="copy">PLANTCARE combines image validation, crop identification and crop-specific disease classification in one Streamlit application.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    workflow = [
+        ("01", "Upload", "Choose a supported crop and upload a JPG, JPEG or PNG leaf photograph. Manual cropping is available."),
+        ("02", "Validate", "A leaf validator checks whether the image resembles a supported leaf image. Unsupported uploads are stopped."),
+        ("03", "Identify crop", "A four-crop identifier provides an additional crop check. A strong mismatch can change which specialist is used."),
+        ("04", "Classify", "Orange SqueezeNet image features are passed to the selected crop-specific Support Vector Machine (SVM)."),
+        ("05", "Review", "The app displays the predicted class, model probability when available, educational notes and a PDF report."),
+    ]
+    for row_start in (0, 3):
+        cols = st.columns(3, gap="medium")
+        for col, (number, heading, detail) in zip(cols, workflow[row_start:row_start + 3]):
+            with col:
+                st.markdown(f'<div class="learn-card"><div class="mini-label">STEP {number}</div><div class="card-title" style="margin-top:.45rem">{heading}</div><div class="card-copy">{detail}</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-section">Technology used</div>', unsafe_allow_html=True)
+    tech_cols = st.columns(3, gap="medium")
+    tech = [
+        ("Orange Data Mining", "Used to build and evaluate the image-classification models."),
+        ("SqueezeNet", "Converts each leaf image into numerical image features (embeddings)."),
+        ("Support Vector Machine", "Classifies the extracted features into one of the classes learned for that crop."),
+    ]
+    for col, (name, detail) in zip(tech_cols, tech):
+        with col:
+            st.markdown(f'<div class="about-panel"><h3>{name}</h3><p>{detail}</p></div>', unsafe_allow_html=True)
+    st.markdown("")
+    st.markdown('<div class="tip-caution"><strong>Understanding the result:</strong> A model probability, when displayed, is not the same as test accuracy and is not a guarantee that the predicted category is correct. Performance can vary with image quality, field conditions and similarities between diseases.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="footer">PLANTCARE · Orange Image Embedding with SqueezeNet and crop-specific SVMs</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "FAQs":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Help and common questions</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Need a hand?</div><div class="heading">Frequently asked questions.</div><div class="copy">Quick answers about image uploads, supported crops, predictions and reports.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    faq_items = [
+        ("Which crops does PLANTCARE support?", "The current app supports corn, tomato, bell pepper and potato. Choose the crop that appears in your photograph before running detection."),
+        ("Which image formats can I upload?", "JPG, JPEG and PNG images are supported."),
+        ("How do I get a useful result?", "Use a clear, well-lit photograph with the leaf in focus. Avoid blur, strong glare and heavy editing. The Photo Guide page has more suggestions."),
+        ("How does PLANTCARE make a prediction?", "The app checks the upload with a leaf validator, performs a crop-identification check, extracts SqueezeNet image features and sends those features to the selected crop-specific SVM."),
+        ("Does the probability show the model's accuracy?", "No. A displayed probability is a model output for that particular image. It is not the same as measured accuracy, precision, recall or F1-score from an evaluation dataset."),
+        ("Can PLANTCARE identify every plant disease?", "No. It can only choose among the categories represented in the relevant model's training labels. An unfamiliar disease or a non-disease problem may not be recognised correctly."),
+        ("Why might a prediction be wrong?", "Different diseases can look alike. Lighting, background, image angle, blur, crop selection and real-world conditions can also affect classification."),
+        ("Can I download the result?", "After a prediction completes, use the Download prediction as PDF button below the result to save a screening report."),
+        ("Is the result a confirmed diagnosis?", "No. PLANTCARE is an educational screening prototype. Check the plant and seek advice from a qualified agricultural professional before making treatment decisions."),
+        ("Are uploaded photographs added to the training dataset?", "No. The prediction code does not add uploaded photographs to the training dataset. Dataset updates and model retraining are handled separately by the project team."),
+    ]
+    for question, answer in faq_items:
+        with st.expander(question, expanded=False):
+            st.write(answer)
+    st.markdown('<div class="footer">PLANTCARE · Help centre</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "About PlantCare":
     st.markdown(
         """
         <div class="brand-row">
@@ -866,8 +1028,24 @@ if current_page == "About PlantCare":
                 unsafe_allow_html=True,
             )
 
+    st.markdown('<div class="section-eyebrow">Technology and approach</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">How the classification system is built</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="about-note">PLANTCARE is an AI-based screening prototype, not a confirmed agricultural diagnosis. Predictions can be incorrect, especially when photographs differ from the images used to train the models. Verify symptoms and seek qualified agricultural advice before making treatment decisions.</div>',
+        '<div class="section-copy">The project uses Orange Data Mining for model development. SqueezeNet extracts image features, and crop-specific SVM classifiers assign an image to one of the supported categories.</div>',
+        unsafe_allow_html=True,
+    )
+    method_cols = st.columns(3, gap="medium")
+    method_cards = [
+        ("🧩", "Image features", "SqueezeNet converts an uploaded leaf image into a numerical feature representation."),
+        ("🌾", "Crop-specific models", "A specialist SVM is selected for the crop being analysed."),
+        ("📊", "Evaluation", "Models are assessed with held-out data. Evaluation scores should be reported separately from per-image probabilities."),
+    ]
+    for col, (icon, heading, detail) in zip(method_cols, method_cards):
+        with col:
+            st.markdown(f'<div class="learn-card"><div class="card-icon">{icon}</div><div class="card-title">{heading}</div><div class="card-copy">{detail}</div></div>', unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="about-note">PLANTCARE is an AI-based screening prototype, not a confirmed agricultural diagnosis. It can make mistakes, particularly when images differ from the training data or when symptoms overlap. Verify symptoms and seek qualified agricultural advice before making treatment decisions.</div>',
         unsafe_allow_html=True,
     )
     st.markdown(
