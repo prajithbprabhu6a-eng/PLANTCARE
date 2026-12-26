@@ -40,7 +40,7 @@ st.set_page_config(
     page_title="PLANTCARE | Plant Health",
     page_icon="🌿",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 
@@ -763,6 +763,44 @@ st.markdown(
       div[data-testid="stSelectbox"] label, div[data-testid="stRadio"] label { color:#385545; font-weight:600; }
       [data-testid="stMetric"] { background:#fff; border:1px solid #e2ebe0; padding:13px 15px; border-radius:15px; }
       hr { border-color:#e0e9df; }
+      /* Permanent navigation and compact project dashboard in the sidebar. */
+      [data-testid="stSidebar"] { background:linear-gradient(180deg,#eef5ed 0%,#f5f8f2 100%) !important; }
+      [data-testid="stSidebar"] > div:first-child { padding-top:1.1rem; }
+      .sidebar-brand { margin-bottom:1.25rem; }
+      .sidebar-kicker { color:#789080; font-size:.66rem; font-weight:800; letter-spacing:.16em; margin:.15rem 0 .55rem .2rem; }
+      .sidebar-subkicker { margin-top:1rem; }
+      .sidebar-divider { height:1px; background:#dce7dc; margin:.7rem 0 1rem; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] > label { display:none; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] { display:flex; flex-direction:column; align-items:stretch; gap:.35rem; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label { width:100%; box-sizing:border-box; border-radius:11px; padding:.52rem .72rem; background:rgba(255,255,255,.58); border:1px solid transparent; color:#395646 !important; font-size:.88rem; }
+      [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) { background:#1e513d; border-color:#1e513d; color:#fff !important; box-shadow:0 5px 14px rgba(24,63,50,.12); }
+      [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) * { color:#fff !important; }
+      .sidebar-dashboard-card { background:#fff; border:1px solid #dfe9dd; border-radius:17px; padding:.9rem .95rem .8rem; box-shadow:0 5px 15px rgba(28,61,43,.045); }
+      .sidebar-card-top { display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
+      .sidebar-card-label { color:#7a8a7e; font-size:.63rem; font-weight:800; letter-spacing:.14em; }
+      .sidebar-status-pill { border-radius:999px; padding:3px 8px; font-size:.61rem; font-weight:800; letter-spacing:.08em; }
+      .sidebar-status-pill.ready { color:#286342; background:#e7f3e9; }
+      .sidebar-status-pill.attention { color:#8b6525; background:#fbf1dc; }
+      .sidebar-readiness-number { color:#1c5138; font-family:'Manrope',sans-serif; font-size:2rem; font-weight:800; line-height:1.2; margin-top:.55rem; }
+      .sidebar-readiness-number span { color:#8a9b8e; font-size:1.03rem; font-weight:600; }
+      .sidebar-readiness-copy { color:#6f8073; font-size:.75rem; margin-top:.05rem; }
+      .sidebar-progress-track { height:6px; border-radius:99px; background:#eaf0e8; margin:.72rem 0 .45rem; overflow:hidden; }
+      .sidebar-progress-fill { height:100%; background:linear-gradient(90deg,#4d9568,#86b88a); border-radius:99px; }
+      .sidebar-readiness-foot { color:#738477; font-size:.69rem; }
+      .sidebar-crop-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+      .sidebar-crop-grid span { background:rgba(255,255,255,.75); border:1px solid #e0e9df; border-radius:9px; padding:7px 8px; color:#3b5946; font-size:.73rem; }
+      [data-testid="stSidebar"] [data-testid="stExpander"] { background:rgba(255,255,255,.65); border:1px solid #e1e9df; border-radius:12px; margin-top:.55rem; }
+      [data-testid="stSidebar"] [data-testid="stExpander"] summary { color:#355342 !important; font-size:.82rem; font-weight:700; }
+      .sidebar-model-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 0; border-bottom:1px solid #edf1eb; color:#496052; font-size:.74rem; }
+      .sidebar-model-row:last-child { border-bottom:0; }
+      .model-ok,.model-missing { font-size:.59rem; font-weight:800; letter-spacing:.05em; white-space:nowrap; }
+      .model-ok { color:#38734d; }
+      .model-missing { color:#986d29; }
+      .sidebar-latest-card { background:rgba(255,255,255,.74); border:1px solid #e0e9df; border-radius:14px; padding:.8rem .9rem; margin-top:.75rem; }
+      .sidebar-latest-crop { color:#1e513d; font-family:'Manrope',sans-serif; font-size:.95rem; font-weight:800; margin-top:.42rem; }
+      .sidebar-latest-label { color:#617568; font-size:.74rem; line-height:1.4; margin-top:.12rem; }
+      .sidebar-latest-label.muted { margin-top:.5rem; }
+      .sidebar-footnote { color:#8a998d; font-size:.66rem; text-align:center; padding:1.2rem .2rem .25rem; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -770,16 +808,96 @@ st.markdown(
 
 
 # -----------------------------------------------------------------------------
-# Primary navigation and About page
+# Sidebar navigation and project dashboard
 # -----------------------------------------------------------------------------
-st.markdown('<div class="nav-kicker">PLANTCARE workspace</div>', unsafe_allow_html=True)
-current_page = st.radio(
-    "Navigate PLANTCARE",
-    ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
-    horizontal=True,
-    label_visibility="collapsed",
-    key="plantcare_page_navigation",
-)
+with st.sidebar:
+    st.markdown(
+        '<div class="brand-row sidebar-brand"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Plant health workspace</div></div></div><div class="sidebar-kicker">WORKSPACE</div>',
+        unsafe_allow_html=True,
+    )
+    current_page = st.radio(
+        "Navigate PLANTCARE",
+        ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
+        label_visibility="collapsed",
+        key="plantcare_page_navigation",
+    )
+
+    st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sidebar-kicker">PROJECT OVERVIEW</div>', unsafe_allow_html=True)
+
+    _core_model_rows = [
+        ("Leaf validator", VALIDATOR_MODEL_PATH),
+        ("Crop identifier", CROP_IDENTIFIER_MODEL_PATH),
+        ("Tomato classifier", TOMATO_MODEL_PATH),
+        ("Potato classifier", POTATO_MODEL_PATH),
+        ("Corn classifier", CORN_MODEL_PATH),
+        ("Bell Pepper classifier", BELL_PEPPER_MODEL_PATH),
+    ]
+    _ready_count = sum(path.exists() for _, path in _core_model_rows)
+    _required_count = len(_core_model_rows)
+    _readiness_label = "All core models found" if _ready_count == _required_count else f"{_required_count - _ready_count} model file(s) missing"
+    _readiness_class = "ready" if _ready_count == _required_count else "attention"
+
+    st.markdown(
+        f'''<div class="sidebar-dashboard-card">
+          <div class="sidebar-card-top"><span class="sidebar-card-label">SYSTEM STATUS</span><span class="sidebar-status-pill {_readiness_class}">{'READY' if _ready_count == _required_count else 'CHECK'}</span></div>
+          <div class="sidebar-readiness-number">{_ready_count}<span> / {_required_count}</span></div>
+          <div class="sidebar-readiness-copy">required model files available</div>
+          <div class="sidebar-progress-track"><div class="sidebar-progress-fill" style="width:{(_ready_count / _required_count * 100) if _required_count else 0:.1f}%"></div></div>
+          <div class="sidebar-readiness-foot">{html_escape(_readiness_label)}</div>
+        </div>''',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sidebar-kicker sidebar-subkicker">SUPPORTED CROPS</div>', unsafe_allow_html=True)
+    st.markdown(
+        '''<div class="sidebar-crop-grid">
+          <span>🌽 Corn</span><span>🍅 Tomato</span>
+          <span>🥔 Potato</span><span>🫑 Bell Pepper</span>
+        </div>''',
+        unsafe_allow_html=True,
+    )
+
+    with st.expander("Model readiness details", expanded=False):
+        for _model_name, _model_path in _core_model_rows:
+            _exists = _model_path.exists()
+            _status_class = "model-ok" if _exists else "model-missing"
+            _status_text = "AVAILABLE" if _exists else "MISSING"
+            st.markdown(
+                f'<div class="sidebar-model-row"><span>{html_escape(_model_name)}</span><span class="{_status_class}">{_status_text}</span></div>',
+                unsafe_allow_html=True,
+            )
+        st.caption("The legacy all-crop model is not required by the current crop-specific prediction workflow.")
+
+    with st.expander("How the analysis works", expanded=False):
+        st.markdown(
+            "1. The leaf validator checks the upload.\n"
+            "2. The crop identifier checks the crop family.\n"
+            "3. The matching crop-specific SVM predicts a category.\n"
+            "4. The result can be saved as a PDF report."
+        )
+        st.caption("A model probability is not the same as measured test accuracy.")
+
+    _latest_scan = st.session_state.get("plantcare_last_result")
+    if _latest_scan:
+        _latest_crop = html_escape(str(_latest_scan.get("effective_crop", "Unknown crop")))
+        _latest_label = html_escape(pretty_label(str(_latest_scan.get("predicted_label", "Result available"))))
+        st.markdown(
+            f'<div class="sidebar-latest-card"><div class="sidebar-card-label">LATEST ANALYSIS</div><div class="sidebar-latest-crop">{_latest_crop}</div><div class="sidebar-latest-label">{_latest_label}</div></div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div class="sidebar-latest-card"><div class="sidebar-card-label">LATEST ANALYSIS</div><div class="sidebar-latest-label muted">Your recent prediction will appear here.</div></div>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="sidebar-footnote">PLANTCARE · Educational screening prototype</div>', unsafe_allow_html=True)
+
+
+# -----------------------------------------------------------------------------
+# Primary page content
+# -----------------------------------------------------------------------------
 
 if current_page == "Disease Library":
     st.markdown(
@@ -1053,68 +1171,6 @@ elif current_page == "About PlantCare":
         unsafe_allow_html=True,
     )
     st.stop()
-
-
-# -----------------------------------------------------------------------------
-# Sidebar
-# -----------------------------------------------------------------------------
-with st.sidebar:
-    st.markdown(
-        """
-        <div class="brand-row">
-          <div class="brand-mark">🌿</div>
-          <div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Plant health assistant</div></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.markdown("### How to use")
-    st.markdown(
-        "1. Choose the crop.\n"
-        "2. Upload a clear leaf photograph.\n"
-        "3. Crop around one whole leaf (recommended).\n"
-        "4. Select **Detect disease**."
-    )
-    st.divider()
-    st.markdown("### Supported crops")
-    st.markdown("🌽 Corn  ·  🍅 Tomato  ·  🫑 Bell pepper  ·  🥔 Potato")
-    st.divider()
-    st.caption("Model pipeline: leaf-image validation, then the crop-specific SqueezeNet + SVM classifier selected by the user.")
-
-
-# -----------------------------------------------------------------------------
-# Top-right PLANTCARE dashboard menu
-# -----------------------------------------------------------------------------
-# This is an app-owned three-dot menu. It does not alter Streamlit's native
-# toolbar/menu. The popover opens on demand and stays out of the main workspace.
-_menu_spacer, _menu_col = st.columns([0.91, 0.09], vertical_alignment="center")
-with _menu_col:
-    with st.popover("⋮", help="Open the PLANTCARE dashboard", use_container_width=True):
-        st.markdown("### PLANTCARE dashboard")
-        st.caption("Project overview and model availability")
-        _model_rows = [
-            ("Four-crop identifier", CROP_IDENTIFIER_MODEL_PATH),
-            ("Leaf validator", VALIDATOR_MODEL_PATH),
-            ("Tomato specialist", TOMATO_MODEL_PATH),
-            ("Potato specialist", POTATO_MODEL_PATH),
-            ("Corn specialist", CORN_MODEL_PATH),
-            ("Bell Pepper specialist", BELL_PEPPER_MODEL_PATH),
-            ("Legacy all-crop model (reference only)", MODEL_PATH),
-        ]
-        _available_models = sum(path.exists() for _, path in _model_rows)
-        _m1, _m2 = st.columns(2)
-        _m1.metric("Supported crops", "4")
-        _m2.metric("Model files", f"{_available_models}/{len(_model_rows)}")
-        st.markdown("**Model status**")
-        for _model_name, _model_path in _model_rows:
-            if _model_path.exists():
-                st.markdown(f"✅ {_model_name}")
-            else:
-                st.markdown(f"⚠️ {_model_name} — file not found")
-        st.divider()
-        st.markdown("**Analysis workflow**")
-        st.markdown("1. Upload and frame one whole leaf.\n2. Validate the leaf image.\n3. Identify the crop with the four-crop model.\n4. Run the matching disease specialist and review the report.")
-        st.caption("Model probabilities, when available, are not the same as measured accuracy.")
 
 
 # -----------------------------------------------------------------------------
