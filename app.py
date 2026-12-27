@@ -996,8 +996,44 @@ st.markdown(
       .quick-card-title { color:#204a36; font-family:'Manrope',sans-serif; font-size:.91rem; font-weight:800; margin-bottom:.23rem; }
       .quick-card-copy { color:#718176; font-size:.77rem; line-height:1.45; }
       .quick-action-row { margin-top:-.35rem; margin-bottom:.7rem; }
-      .quick-action-row div.stButton > button { border-radius:10px; border:1px solid #dce8dc; background:#fff; color:#28563c; font-size:.78rem; padding:.42rem .7rem; box-shadow:none; }
-      .quick-action-row div.stButton > button:hover { border-color:#8db99a; background:#f3f8f2; color:#194b32; }
+      /* Streamlit renders widgets outside adjacent st.markdown HTML wrappers.
+         Style the actual secondary button element directly so the quick-action
+         controls remain readable on mobile as well as desktop. */
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"],
+      div[data-testid="stButton"] > button[kind="secondary"] {
+        -webkit-appearance:none !important; appearance:none !important;
+        background:#ffffff !important; background-color:#ffffff !important;
+        color:#28563c !important; border:1px solid #dce8dc !important;
+        border-radius:10px !important; font-size:.82rem !important;
+        font-weight:650 !important; min-height:42px !important;
+        padding:.48rem .72rem !important; box-shadow:none !important;
+        opacity:1 !important; text-shadow:none !important;
+      }
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"] *,
+      div[data-testid="stButton"] > button[kind="secondary"] * {
+        color:#28563c !important; -webkit-text-fill-color:#28563c !important;
+      }
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:hover,
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:focus,
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:focus-visible,
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:active,
+      div[data-testid="stButton"] > button[kind="secondary"]:hover,
+      div[data-testid="stButton"] > button[kind="secondary"]:focus,
+      div[data-testid="stButton"] > button[kind="secondary"]:focus-visible,
+      div[data-testid="stButton"] > button[kind="secondary"]:active {
+        background:#f3f8f2 !important; background-color:#f3f8f2 !important;
+        color:#194b32 !important; border-color:#8db99a !important;
+        box-shadow:0 3px 10px rgba(25,70,47,.07) !important;
+        outline-color:#8db99a !important;
+      }
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:hover *,
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:focus *,
+      div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:active *,
+      div[data-testid="stButton"] > button[kind="secondary"]:hover *,
+      div[data-testid="stButton"] > button[kind="secondary"]:focus *,
+      div[data-testid="stButton"] > button[kind="secondary"]:active * {
+        color:#194b32 !important; -webkit-text-fill-color:#194b32 !important;
+      }
       .section-divider { height:1px; background:#e1e9df; margin:1.35rem 0 1.2rem; }
       /* Botanical photography and low-key motion: visual polish only. */
       .home-hero-photo-frame { width:min(100%,390px); position:relative; margin:0 auto; border-radius:24px; isolation:isolate; }
@@ -1074,7 +1110,26 @@ if st.session_state.get("plantcare_appearance", "Light") == "Dark":
           [data-testid="stAppViewContainer"] [data-testid="stMetric"] { background:#1b2a21 !important; border-color:#30483a !important; color:#e2ece5 !important; }
           .crop-photo-title,.library-crop-heading strong,.photo-strip-label,.quick-card-title { color:#d7ecdc !important; }
           .crop-photo-detail,.library-crop-heading span,.quick-card-copy { color:#a2b5a8 !important; }
-          .quick-action-row div.stButton > button { background:#203328 !important; border-color:#3a5442 !important; color:#d8e9dc !important; }
+          div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"],
+          div[data-testid="stButton"] > button[kind="secondary"] {
+            background:#203328 !important; background-color:#203328 !important;
+            border-color:#3a5442 !important; color:#d8e9dc !important;
+            -webkit-text-fill-color:#d8e9dc !important; opacity:1 !important;
+          }
+          div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"] *,
+          div[data-testid="stButton"] > button[kind="secondary"] * {
+            color:#d8e9dc !important; -webkit-text-fill-color:#d8e9dc !important;
+          }
+          div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:hover,
+          div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:focus,
+          div[data-testid="stButton"] > button[data-testid="stBaseButton-secondary"]:active,
+          div[data-testid="stButton"] > button[kind="secondary"]:hover,
+          div[data-testid="stButton"] > button[kind="secondary"]:focus,
+          div[data-testid="stButton"] > button[kind="secondary"]:active {
+            background:#2a4633 !important; background-color:#2a4633 !important;
+            border-color:#668b70 !important; color:#f0f7f1 !important;
+            -webkit-text-fill-color:#f0f7f1 !important;
+          }
           .result-card { background:linear-gradient(145deg,#1d3025,#20392a) !important; border-color:#385b43 !important; }
           .result-value { color:#d8f0dc !important; }
           .sidebar-crop-grid span { background:#203126 !important; border-color:#344a39 !important; color:#d4e5d7 !important; }
