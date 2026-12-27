@@ -156,9 +156,24 @@ def clear_uploaded_image() -> None:
 
 
 def route_to_detection_with_crop(crop_name: str) -> None:
-    """Set navigation and crop selection before Streamlit recreates the widgets."""
+    """Route to the detector and preselect the chosen crop."""
     st.session_state["plantcare_selected_crop"] = crop_name
-    st.session_state["plantcare_main_navigation"] = "Disease Detection"
+    st.session_state["plantcare_nav_group"] = "Detect"
+    st.session_state["plantcare_nav_page"] = "Disease Detection"
+
+
+def navigate_to_page(page_name: str) -> None:
+    """Set the grouped navigation state for a destination page."""
+    st.session_state["plantcare_nav_page"] = page_name
+    st.session_state["plantcare_nav_group"] = PAGE_TO_GROUP[page_name]
+
+
+def sync_nav_page_to_group() -> None:
+    """When a top-level group changes, select its first page if needed."""
+    selected_group = st.session_state.get("plantcare_nav_group", "Detect")
+    allowed_pages = NAV_GROUPS.get(selected_group, NAV_GROUPS["Detect"])
+    if st.session_state.get("plantcare_nav_page") not in allowed_pages:
+        st.session_state["plantcare_nav_page"] = allowed_pages[0]
 
 
 def crop_from_label(label: str) -> Optional[str]:
@@ -691,6 +706,15 @@ def predict_supported_leaf(image: Image.Image, validator, embedder: SqueezenetMo
     )
 
 
+# Grouped site navigation keeps the header compact while preserving every page.
+NAV_GROUPS = {
+    "Detect": ["Disease Detection", "Scan History"],
+    "Explore": ["Crop Explorer", "Compare Photos", "Disease Library"],
+    "Learn": ["Photo Guide", "How It Works", "Model Insights", "FAQs"],
+    "About": ["About PlantCare"],
+}
+PAGE_TO_GROUP = {page: group for group, pages in NAV_GROUPS.items() for page in pages}
+
 # Shared catalogue used by the library, crop explorer and comparison tools.
 DISEASE_CATALOG = {
     "Corn": [
@@ -890,6 +914,51 @@ st.markdown(
       .sidebar-latest-label { color:#617568; font-size:.74rem; line-height:1.4; margin-top:.12rem; }
       .sidebar-latest-label.muted { margin-top:.5rem; }
       .sidebar-footnote { color:#8a998d; font-size:.66rem; text-align:center; padding:1.2rem .2rem .25rem; }
+      /* Website-style PlantCare masthead and grouped navigation. */
+      section.main .brand-row { display:none !important; }
+      .block-container { max-width:1280px; padding-top:1.15rem !important; padding-bottom:3.2rem; }
+      .site-masthead { display:flex; align-items:center; gap:12px; min-height:56px; }
+      .site-logo { width:43px; height:43px; display:flex; align-items:center; justify-content:center; border-radius:14px; background:linear-gradient(145deg,#1b6042,#2e8a5d); color:#fff; font-size:23px; box-shadow:0 7px 18px rgba(24,75,51,.16); }
+      .site-wordmark { color:#173f30; font-family:'Manrope',sans-serif; font-size:1.08rem; font-weight:800; letter-spacing:.11em; line-height:1.15; }
+      .site-tagline { color:#718276; text-transform:uppercase; font-size:.62rem; letter-spacing:.14em; margin-top:4px; }
+      .header-action-note { color:#7a897e; font-size:.72rem; text-align:right; }
+      .nav-subline { color:#718077; text-transform:uppercase; font-size:.64rem; letter-spacing:.16em; font-weight:800; margin:.3rem 0 .35rem .15rem; }
+      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] { gap:.38rem; padding:.42rem .5rem; border-radius:15px; }
+      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] label { padding:.43rem .72rem; font-size:.82rem; }
+      .home-hero { display:grid; grid-template-columns:1.18fr .82fr; gap:1.4rem; align-items:center; background:linear-gradient(118deg,#153f31 0%,#205b40 58%,#347957 100%); border-radius:25px; padding:2rem 2.15rem; margin:.5rem 0 1.45rem; color:#fff; box-shadow:0 17px 38px rgba(28,75,53,.14); overflow:hidden; position:relative; }
+      .home-hero:before { content:''; position:absolute; width:340px; height:340px; border-radius:50%; right:-95px; top:-170px; background:rgba(255,255,255,.055); }
+      .home-hero-kicker { color:#c5e2cb; font-size:.7rem; font-weight:800; letter-spacing:.18em; text-transform:uppercase; margin-bottom:.7rem; }
+      .home-hero-title { color:#fff; font-family:'Manrope',sans-serif; font-size:clamp(2rem,3.7vw,3.25rem); font-weight:800; line-height:1.04; letter-spacing:-.055em; max-width:660px; }
+      .home-hero-title em { color:#c7e6cd; font-style:normal; }
+      .home-hero-copy { color:#e0eee3; font-size:.96rem; line-height:1.7; margin-top:.85rem; max-width:650px; }
+      .home-hero-tags { display:flex; flex-wrap:wrap; gap:7px; margin-top:1.15rem; }
+      .home-hero-tag { color:#f1f8f2; background:rgba(255,255,255,.09); border:1px solid rgba(236,248,239,.22); border-radius:999px; padding:6px 10px; font-size:.7rem; }
+      .home-hero-art { min-height:245px; position:relative; display:flex; justify-content:center; align-items:center; }
+      .hero-art-disc { width:220px; height:220px; border-radius:50%; background:radial-gradient(circle at 35% 30%,rgba(196,232,196,.45),rgba(126,184,136,.12) 58%,rgba(255,255,255,.04) 70%); border:1px solid rgba(230,248,232,.15); display:flex; justify-content:center; align-items:center; box-shadow:inset 0 0 35px rgba(255,255,255,.06); }
+      .hero-art-leaf { font-size:7.1rem; filter:drop-shadow(0 12px 15px rgba(0,0,0,.18)); transform:rotate(-9deg); }
+      .hero-art-chip { position:absolute; background:rgba(250,255,249,.96); color:#214a35; border:1px solid rgba(220,239,222,.9); border-radius:13px; padding:9px 12px; box-shadow:0 10px 24px rgba(0,0,0,.14); min-width:130px; }
+      .hero-art-chip strong { display:block; font-family:'Manrope',sans-serif; font-size:.78rem; }
+      .hero-art-chip small { color:#718477; font-size:.65rem; }
+      .hero-art-chip.top { top:18px; right:0; }
+      .hero-art-chip.bottom { bottom:14px; left:0; }
+      .quick-heading { color:#183f32; font-family:'Manrope',sans-serif; font-size:1.35rem; font-weight:800; letter-spacing:-.035em; margin:.35rem 0 .18rem; }
+      .quick-copy { color:#77877b; font-size:.84rem; margin-bottom:.8rem; }
+      .quick-card { min-height:126px; background:rgba(255,255,255,.92); border:1px solid #e0e9df; border-radius:17px; padding:1rem 1.05rem .85rem; box-shadow:0 5px 17px rgba(25,70,47,.035); transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+      .quick-card-icon { font-size:1.3rem; margin-bottom:.42rem; }
+      .quick-card-title { color:#204a36; font-family:'Manrope',sans-serif; font-size:.91rem; font-weight:800; margin-bottom:.23rem; }
+      .quick-card-copy { color:#718176; font-size:.77rem; line-height:1.45; }
+      .quick-action-row { margin-top:-.35rem; margin-bottom:.7rem; }
+      .quick-action-row div.stButton > button { border-radius:10px; border:1px solid #dce8dc; background:#fff; color:#28563c; font-size:.78rem; padding:.42rem .7rem; box-shadow:none; }
+      .quick-action-row div.stButton > button:hover { border-color:#8db99a; background:#f3f8f2; color:#194b32; }
+      .section-divider { height:1px; background:#e1e9df; margin:1.35rem 0 1.2rem; }
+      @media (max-width: 850px) {
+        .home-hero { grid-template-columns:1fr; padding:1.6rem; }
+        .home-hero-art { min-height:185px; }
+        .hero-art-disc { width:165px; height:165px; }
+        .hero-art-leaf { font-size:5.3rem; }
+        .hero-art-chip.top { right:4%; top:2px; }
+        .hero-art-chip.bottom { left:4%; bottom:0; }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -947,7 +1016,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.markdown(
-        '<div class="sidebar-nav-hint">Use the page navigation above the workspace to open each PlantCare section.</div>',
+        '<div class="sidebar-nav-hint">Use the top navigation groups to move between detection, exploration, learning and project information.</div>',
         unsafe_allow_html=True,
     )
     st.selectbox("Appearance", ["Light", "Dark"], key="plantcare_appearance", help="Switch the PlantCare workspace appearance.")
@@ -1027,22 +1096,47 @@ with st.sidebar:
 
 # -----------------------------------------------------------------------------
 # Primary page navigation and content
-# -----------------------------------------------------------------------------
-# Keep page navigation in the main workspace so it remains visible even when
-# a visitor has collapsed the Streamlit sidebar. The project dashboard stays
-# in the sidebar, as requested.
-st.markdown(
-    '<div class="main-nav-heading">EXPLORE PLANTCARE</div>',
-    unsafe_allow_html=True,
-)
-current_page = st.radio(
-    "PlantCare sections",
-    ["Disease Detection", "Scan History", "Crop Explorer", "Compare Photos", "Disease Library", "Photo Guide", "How It Works", "Model Insights", "FAQs", "About PlantCare"],
-    horizontal=True,
-    label_visibility="collapsed",
-    key="plantcare_main_navigation",
-)
-st.markdown('<div style="height:.35rem"></div>', unsafe_allow_html=True)
+# A compact product-style masthead with four navigation groups and a short subnav.
+_current_saved_page = st.session_state.get("plantcare_nav_page", "Disease Detection")
+_default_group = PAGE_TO_GROUP.get(_current_saved_page, "Detect")
+st.session_state.setdefault("plantcare_nav_group", _default_group)
+st.session_state.setdefault("plantcare_nav_page", _current_saved_page)
+
+_header_brand, _header_navigation, _header_action = st.columns([2.0, 5.4, 1.35], vertical_alignment="center")
+with _header_brand:
+    st.markdown(
+        '<div class="site-masthead"><div class="site-logo">🌱</div><div><div class="site-wordmark">PLANTCARE</div><div class="site-tagline">Smart crop disease classification</div></div></div>',
+        unsafe_allow_html=True,
+    )
+with _header_navigation:
+    st.session_state.setdefault("plantcare_nav_group", _default_group)
+    current_group = st.radio(
+        "PlantCare navigation",
+        list(NAV_GROUPS.keys()),
+        horizontal=True,
+        label_visibility="collapsed",
+        key="plantcare_nav_group",
+        on_change=sync_nav_page_to_group,
+    )
+with _header_action:
+    if st.button("Start a scan", type="primary", use_container_width=True, key="plantcare_header_start_scan", on_click=navigate_to_page, args=("Disease Detection",)):
+        pass
+
+_page_options = NAV_GROUPS[current_group]
+if len(_page_options) > 1:
+    st.markdown('<div class="nav-subline">' + html_escape(current_group) + ' · choose a section</div>', unsafe_allow_html=True)
+    current_page = st.radio(
+        "Current PlantCare section",
+        _page_options,
+        horizontal=True,
+        label_visibility="collapsed",
+        key="plantcare_nav_page",
+    )
+else:
+    current_page = _page_options[0]
+    if st.session_state.get("plantcare_nav_page") != current_page:
+        st.session_state["plantcare_nav_page"] = current_page
+st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
 if current_page == "Scan History":
     st.markdown(
@@ -1514,27 +1608,58 @@ elif current_page == "About PlantCare":
 
 
 # -----------------------------------------------------------------------------
-# Header and introduction
-# -----------------------------------------------------------------------------
-st.markdown("<div style='height:1px;background:#e0e9df;margin:.25rem 0 1.1rem 0;'></div>", unsafe_allow_html=True)
+# Homepage hero and quick-access workspace
 st.markdown(
     """
-    <div class="brand-row">
-      <div class="brand-mark">🌱</div>
-      <div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Smart crop disease classification</div></div>
-    </div>
-    <div class="hero">
-      <div class="hero-kicker">Plant health · Image-based screening</div>
-      <div class="hero-title">A clearer view of<br>your plant's health.</div>
-      <div class="hero-copy">Upload a leaf image to receive a model-generated disease category for corn, tomato, bell pepper or potato.</div>
-      <div class="hero-tags"><span class="hero-tag">4 crop types</span><span class="hero-tag">Leaf image check</span><span class="hero-tag">Orange · SqueezeNet + SVM</span><span class="hero-tag">Leaf image screening</span></div>
+    <div class="home-hero">
+      <div>
+        <div class="home-hero-kicker">Plant health · image-based screening</div>
+        <div class="home-hero-title">Better insight for<br><em>healthier crops.</em></div>
+        <div class="home-hero-copy">Upload a clear leaf photograph to receive an AI-assisted screening category for corn, tomato, bell pepper or potato. Explore symptoms, learn how the system works and keep track of recent scans.</div>
+        <div class="home-hero-tags">
+          <span class="home-hero-tag">4 supported crops</span>
+          <span class="home-hero-tag">Leaf image validation</span>
+          <span class="home-hero-tag">SqueezeNet + SVM</span>
+          <span class="home-hero-tag">PDF reports</span>
+        </div>
+      </div>
+      <div class="home-hero-art">
+        <div class="hero-art-disc"><div class="hero-art-leaf">🌿</div></div>
+        <div class="hero-art-chip top"><strong>🌽 Crop-aware</strong><small>Specialist model selection</small></div>
+        <div class="hero-art-chip bottom"><strong>🍃 Leaf screening</strong><small>Image validation first</small></div>
+      </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
+st.markdown('<div class="quick-heading">Explore PlantCare</div>', unsafe_allow_html=True)
+st.markdown('<div class="quick-copy">Jump straight to the tools and information you need.</div>', unsafe_allow_html=True)
+_quick_actions = [
+    ("🔍", "Disease detection", "Upload a leaf photograph and start a screening.", "Disease Detection", "Open detector"),
+    ("🌱", "Crop explorer", "Browse the four supported crops and their categories.", "Crop Explorer", "Explore crops"),
+    ("📚", "Disease library", "Read symptom notes for supported categories.", "Disease Library", "Browse diseases"),
+    ("🕘", "Recent scans", "Review predictions from this active session.", "Scan History", "View history"),
+]
+_quick_cols = st.columns(4, gap="medium")
+for _index, (_icon, _title, _description, _destination, _button_label) in enumerate(_quick_actions):
+    with _quick_cols[_index]:
+        st.markdown(
+            f'<div class="quick-card"><div class="quick-card-icon">{_icon}</div><div class="quick-card-title">{html_escape(_title)}</div><div class="quick-card-copy">{html_escape(_description)}</div></div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown('<div class="quick-action-row">', unsafe_allow_html=True)
+        st.button(
+            _button_label + " →",
+            key=f"plantcare_quick_{_index}",
+            use_container_width=True,
+            on_click=navigate_to_page,
+            args=(_destination,),
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
 
-# -----------------------------------------------------------------------------
+st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+
 # Upload and preparation workspace
 # -----------------------------------------------------------------------------
 st.markdown('<div class="section-eyebrow">01 · Image analysis</div>', unsafe_allow_html=True)
