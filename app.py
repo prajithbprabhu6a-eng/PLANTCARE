@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
+import json
 import pickle
 from datetime import datetime
 from html import escape as html_escape
@@ -153,6 +155,12 @@ def clear_uploaded_image() -> None:
     st.session_state.pop("plantcare_last_error", None)
 
 
+def route_to_detection_with_crop(crop_name: str) -> None:
+    """Set navigation and crop selection before Streamlit recreates the widgets."""
+    st.session_state["plantcare_selected_crop"] = crop_name
+    st.session_state["plantcare_main_navigation"] = "Disease Detection"
+
+
 def crop_from_label(label: str) -> Optional[str]:
     """Infer the crop family from the Orange class label."""
     text = str(label).lower().replace("_", " ").replace("-", " ")
@@ -179,23 +187,60 @@ def open_uploaded_image(image_bytes: bytes) -> Image.Image:
     return image
 
 
-def image_quality_notes(image: Image.Image) -> list[str]:
-    """Simple capture checks; these are guidance, not disease detection."""
-    notes: list[str] = []
+def image_quality_assessment(image: Image.Image) -> dict[str, object]:
+    """Return rough photo-capture hints; these are not disease or leaf validation."""
     width, height = image.size
+    gray_image = image.convert("L")
+    mean_brightness = float(np.asarray(gray_image, dtype=np.float32).mean())
 
-    if min(width, height) < 160:
-        notes.append(
-            "This image is quite small. A closer, higher-resolution photograph may help."
+    # A small Laplacian-variance heuristic can flag very soft images. It is only
+    # a hint: leaf texture, background and camera conditions affect this value.
+    sample = gray_image.copy()
+    sample.thumbnail((320, 320), Image.Resampling.LANCZOS)
+    gray = np.asarray(sample, dtype=np.float32)
+    if min(gray.shape) >= 3:
+        laplacian = (
+            gray[:-2, 1:-1] + gray[2:, 1:-1] + gray[1:-1, :-2]
+            + gray[1:-1, 2:] - 4.0 * gray[1:-1, 1:-1]
         )
+        edge_detail = float(np.var(laplacian))
+    else:
+        edge_detail = 0.0
 
-    gray = np.asarray(image.convert("L"), dtype=np.float32)
-    mean_brightness = float(gray.mean())
     if mean_brightness < 45:
-        notes.append("The image looks quite dark. Try taking it in brighter, even light.")
+        lighting = "Too dark"
     elif mean_brightness > 235:
-        notes.append("The image looks very bright. Avoid strong glare or direct flash.")
+        lighting = "Very bright"
+    else:
+        lighting = "Looks balanced"
 
+    if edge_detail < 35:
+        focus_hint = "May be soft"
+    else:
+        focus_hint = "No obvious softness flag"
+
+    return {
+        "width": width,
+        "height": height,
+        "lighting": lighting,
+        "focus_hint": focus_hint,
+        "edge_detail": edge_detail,
+    }
+
+
+def image_quality_notes(image: Image.Image) -> list[str]:
+    """Simple capture checks; they are guidance, not disease detection."""
+    quality = image_quality_assessment(image)
+    notes: list[str] = []
+
+    if min(int(quality["width"]), int(quality["height"])) < 160:
+        notes.append("This image is quite small. A closer, higher-resolution photograph may help.")
+    if quality["lighting"] == "Too dark":
+        notes.append("The image looks quite dark. Try taking it in brighter, even light.")
+    elif quality["lighting"] == "Very bright":
+        notes.append("The image looks very bright. Avoid strong glare or direct flash.")
+    if quality["focus_hint"] == "May be soft":
+        notes.append("The photo may be slightly out of focus. This is only a rough image-quality hint; try a steadier, sharper photograph if possible.")
     return notes
 
 
@@ -646,9 +691,43 @@ def predict_supported_leaf(image: Image.Image, validator, embedder: SqueezenetMo
     )
 
 
+# Shared catalogue used by the library, crop explorer and comparison tools.
+DISEASE_CATALOG = {
+    "Corn": [
+        ("Common Rust", "Corn_(maize)___Common_rust_"),
+        ("Gray Leaf Spot", "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot"),
+        ("Northern Leaf Blight", "Corn_(maize)___Northern_Leaf_Blight"),
+        ("Healthy", "Corn_(maize)___healthy"),
+    ],
+    "Tomato": [
+        ("Bacterial Spot", "Tomato___Bacterial_spot"),
+        ("Early Blight", "Tomato___Early_blight"),
+        ("Late Blight", "Tomato___Late_blight"),
+        ("Healthy", "Tomato___healthy"),
+    ],
+    "Potato": [
+        ("Early Blight", "Potato___Early_blight"),
+        ("Late Blight", "Potato___Late_blight"),
+        ("Healthy", "Potato___healthy"),
+    ],
+    "Bell Pepper": [
+        ("Bacterial Spot", "Pepper,_bell___Bacterial_spot"),
+        ("Healthy", "Pepper,_bell___healthy"),
+    ],
+}
+
+CROP_PRESENTATION = {
+    "Corn": ("🌽", "Maize", "Four supported categories covering common corn leaf conditions."),
+    "Tomato": ("🍅", "Tomato", "Four supported categories for common tomato leaf conditions."),
+    "Potato": ("🥔", "Potato", "Three supported categories, including early blight, late blight and healthy."),
+    "Bell Pepper": ("🫑", "Bell pepper", "Two supported categories: bacterial spot and healthy."),
+}
+
 # -----------------------------------------------------------------------------
 # Visual design
 # -----------------------------------------------------------------------------
+st.session_state.setdefault("plantcare_appearance", "Light")
+
 st.markdown(
     """
     <style>
@@ -817,6 +896,48 @@ st.markdown(
 )
 
 
+if st.session_state.get("plantcare_appearance", "Light") == "Dark":
+    st.markdown(
+        """
+        <style>
+          [data-testid="stAppViewContainer"] { background:#111b16 !important; color:#e6eee8 !important; }
+          [data-testid="stAppViewContainer"] .stMarkdown,
+          [data-testid="stAppViewContainer"] .stMarkdown p,
+          [data-testid="stAppViewContainer"] .stMarkdown li,
+          [data-testid="stAppViewContainer"] label,
+          [data-testid="stAppViewContainer"] [data-testid="stCaptionContainer"],
+          [data-testid="stAppViewContainer"] [data-testid="stCaptionContainer"] p { color:#d5e2d8 !important; }
+          [data-testid="stSidebar"] { background:#17251d !important; border-right:1px solid #2c4033 !important; }
+          [data-testid="stSidebar"] .stMarkdown,
+          [data-testid="stSidebar"] .stMarkdown p,
+          [data-testid="stSidebar"] label,
+          [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color:#d5e2d8 !important; }
+          h1,h2,h3,.section-title,.page-section { color:#c5e2cc !important; }
+          .brand-name,.mini-value,.team-name,.sidebar-readiness-number,.sidebar-latest-crop { color:#d7ecdc !important; }
+          .brand-sub,.section-copy,.mini-label,.team-role,.card-copy,.about-panel p { color:#a2b5a8 !important; }
+          .soft-card,.learn-card,.about-panel,.team-card,.sidebar-dashboard-card,.sidebar-latest-card,
+          [data-testid="stAppViewContainer"] [data-testid="stMetric"] { background:#1b2a21 !important; border-color:#30483a !important; color:#e2ece5 !important; }
+          .result-card { background:linear-gradient(145deg,#1d3025,#20392a) !important; border-color:#385b43 !important; }
+          .result-value { color:#d8f0dc !important; }
+          .sidebar-crop-grid span { background:#203126 !important; border-color:#344a39 !important; color:#d4e5d7 !important; }
+          [data-testid="stSidebar"] [data-testid="stExpander"],
+          [data-testid="stAppViewContainer"] [data-testid="stExpander"] { background:#1b2a21 !important; border-color:#344a39 !important; }
+          [data-testid="stAppViewContainer"] input,
+          [data-testid="stAppViewContainer"] textarea,
+          [data-testid="stAppViewContainer"] [data-baseweb="select"] > div { background:#1a2a20 !important; color:#e4eee6 !important; border-color:#3b5544 !important; }
+          [data-testid="stFileUploader"] section { background:#1b2a21 !important; border-color:#45634f !important; }
+          [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] { background:#1a2a20 !important; border-color:#354b3b !important; }
+          [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] label { background:#24372a !important; border-color:#3c5543 !important; color:#dce9df !important; }
+          .tip-good { background:#1d3425 !important; color:#cce4d2 !important; }
+          .tip-caution { background:#3a3020 !important; color:#f0dfb9 !important; }
+          .about-note,.notice { background:#203328 !important; color:#d2e4d6 !important; }
+          .footer,.sidebar-footnote { color:#82988a !important; }
+          hr { border-color:#304438 !important; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 # -----------------------------------------------------------------------------
 # Sidebar navigation and project dashboard
 # -----------------------------------------------------------------------------
@@ -829,6 +950,7 @@ with st.sidebar:
         '<div class="sidebar-nav-hint">Use the page navigation above the workspace to open each PlantCare section.</div>',
         unsafe_allow_html=True,
     )
+    st.selectbox("Appearance", ["Light", "Dark"], key="plantcare_appearance", help="Switch the PlantCare workspace appearance.")
 
     st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
     st.markdown('<div class="sidebar-kicker">PROJECT OVERVIEW</div>', unsafe_allow_html=True)
@@ -915,12 +1037,227 @@ st.markdown(
 )
 current_page = st.radio(
     "PlantCare sections",
-    ["Disease Detection", "Disease Library", "Photo Guide", "How It Works", "FAQs", "About PlantCare"],
+    ["Disease Detection", "Scan History", "Crop Explorer", "Compare Photos", "Disease Library", "Photo Guide", "How It Works", "Model Insights", "FAQs", "About PlantCare"],
     horizontal=True,
     label_visibility="collapsed",
     key="plantcare_main_navigation",
 )
 st.markdown('<div style="height:.35rem"></div>', unsafe_allow_html=True)
+
+if current_page == "Scan History":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Your recent activity</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Your workspace</div><div class="heading">Recent scan history</div><div class="copy">Review recent predictions from this active app session, revisit their screening details and download individual PDF reports.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    history = st.session_state.get("plantcare_scan_history", [])
+    if not history:
+        st.markdown('<div class="soft-card"><div class="mini-label">No scans yet</div><div class="mini-value">Your history will appear here</div><p style="color:#718077;margin-bottom:0">Run a disease screening and this page will keep a temporary record for the current session.</p></div>', unsafe_allow_html=True)
+    else:
+        filter_options = ["All crops", "Corn", "Tomato", "Potato", "Bell Pepper"]
+        filter_crop = st.selectbox("Filter history", filter_options, key="plantcare_history_filter")
+        visible_history = [item for item in history if filter_crop == "All crops" or item.get("effective_crop") == filter_crop]
+        h1, h2, h3 = st.columns(3)
+        h1.metric("Saved scans", len(history))
+        h2.metric("Crops represented", len({item.get("effective_crop") for item in history}))
+        h3.metric("Visible results", len(visible_history))
+
+        csv_buffer = io.StringIO()
+        writer = csv.writer(csv_buffer)
+        writer.writerow(["Generated", "Crop", "Predicted category", "Model probability", "Image file"])
+        for item in visible_history:
+            probability_value = item.get("probability")
+            writer.writerow([item.get("generated_at", ""), item.get("effective_crop", ""), pretty_label(item.get("predicted_label", "")), probability_value if probability_value is not None else "", item.get("filename", "")])
+        st.download_button("Download history as CSV", csv_buffer.getvalue().encode("utf-8-sig"), file_name="PlantCare_scan_history.csv", mime="text/csv", key="plantcare_history_csv")
+
+        for item in visible_history:
+            with st.container(border=True):
+                col_image, col_details, col_actions = st.columns([0.23, 0.52, 0.25], gap="medium")
+                with col_image:
+                    if item.get("image_bytes"):
+                        st.image(item["image_bytes"], use_container_width=True)
+                with col_details:
+                    st.markdown(f"**{html_escape(item.get('effective_crop', 'Unknown crop'))}**")
+                    st.markdown(f"{html_escape(pretty_label(item.get('predicted_label', 'Unknown category')))}")
+                    st.caption(f"{html_escape(item.get('generated_at', 'Date unavailable'))} · {html_escape(item.get('filename', 'Uploaded image'))}")
+                    if item.get("probability") is not None:
+                        st.caption(f"Model probability: {item['probability']:.1%} (not measured accuracy)")
+                with col_actions:
+                    report_payload = {
+                        "selected_crop": item.get("selected_crop", item.get("effective_crop", "Unknown")),
+                        "effective_crop": item.get("effective_crop", "Unknown"),
+                        "crop_identifier": (item.get("crop_check") or {}).get("crop", "Unavailable"),
+                        "pretty_label": pretty_label(item.get("predicted_label", "Unknown")),
+                        "probability": item.get("probability"),
+                        "disease_info": item.get("disease_info", disease_information(item.get("predicted_label", ""))),
+                        "image_bytes": item.get("image_bytes"),
+                        "filename": item.get("filename", "Uploaded image"),
+                        "generated_at": item.get("generated_at", "Not recorded"),
+                    }
+                    try:
+                        report_bytes = create_pdf_report(report_payload)
+                        st.download_button("Download PDF", report_bytes, file_name=f"PLANTCARE_history_{str(item.get('fingerprint', 'scan'))[:8]}.pdf", mime="application/pdf", key=f"history_pdf_{str(item.get('fingerprint', 'scan'))[:16]}", use_container_width=True)
+                    except Exception as exc:
+                        st.caption(f"PDF unavailable: {exc}")
+        if st.button("Clear session history", key="plantcare_clear_history"):
+            st.session_state["plantcare_scan_history"] = []
+            st.rerun()
+    st.markdown('<div class="tip-caution">History is held in Streamlit session memory. It is not a permanent account record and may disappear when the session ends or the app restarts.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="footer">PLANTCARE · Private session history</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "Crop Explorer":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Explore supported crops</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Crop knowledge</div><div class="heading">Explore the crops we support.</div><div class="copy">Choose a crop to see the categories its specialist classifier has been trained to recognise. The list describes model coverage, not every disease that can affect the crop.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    crop_cols = st.columns(4, gap="medium")
+    for col, crop_name in zip(crop_cols, DISEASE_CATALOG.keys()):
+        emoji, display_name, description = CROP_PRESENTATION[crop_name]
+        with col:
+            st.markdown(f'<div class="learn-card"><div class="card-icon">{emoji}</div><div class="card-title">{html_escape(display_name)}</div><div class="card-copy">{len(DISEASE_CATALOG[crop_name])} supported categories</div></div>', unsafe_allow_html=True)
+            st.caption(description)
+            if st.button(f"Explore {display_name}", key=f"explore_{crop_name}", use_container_width=True):
+                st.session_state["plantcare_explorer_crop"] = crop_name
+    selected_explorer_crop = st.selectbox("Choose a crop", list(DISEASE_CATALOG.keys()), key="plantcare_explorer_crop")
+    st.markdown(f'<div class="page-section">{html_escape(selected_explorer_crop)} · supported categories</div>', unsafe_allow_html=True)
+    entries = DISEASE_CATALOG[selected_explorer_crop]
+    for start_index in range(0, len(entries), 2):
+        row = st.columns(2, gap="medium")
+        for col, (category_name, class_label) in zip(row, entries[start_index:start_index + 2]):
+            info = disease_information(class_label)
+            with col:
+                with st.container(border=True):
+                    st.markdown(f"**{'🌿' if category_name == 'Healthy' else '🔎'} {category_name}**")
+                    st.write(info["overview"])
+                    st.caption(info["signs"])
+    st.button(
+        "Use this crop in Disease Detection",
+        type="primary",
+        key="plantcare_explorer_use_crop",
+        on_click=route_to_detection_with_crop,
+        args=(selected_explorer_crop,),
+    )
+    st.markdown('<div class="tip-caution">PLANTCARE only predicts among the categories represented in the selected crop model. It is not a complete plant pathology reference.</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "Compare Photos":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Side-by-side photo review</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Visual comparison</div><div class="heading">Compare two leaf photographs.</div><div class="copy">Place two images side by side to inspect differences in leaf colour, markings and framing. This tool does not determine which image is healthy or diseased.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    compare_crop = st.selectbox("Crop being reviewed", list(DISEASE_CATALOG.keys()), key="plantcare_compare_crop")
+    upload_a_col, upload_b_col = st.columns(2, gap="large")
+    with upload_a_col:
+        st.markdown("**Photograph A**")
+        compare_a = st.file_uploader("Upload first leaf photo", type=["jpg", "jpeg", "png"], key="plantcare_compare_a")
+    with upload_b_col:
+        st.markdown("**Photograph B**")
+        compare_b = st.file_uploader("Upload second leaf photo", type=["jpg", "jpeg", "png"], key="plantcare_compare_b")
+    if compare_a is not None or compare_b is not None:
+        display_a, display_b = st.columns(2, gap="large")
+        for column, upload, title in [(display_a, compare_a, "Photograph A"), (display_b, compare_b, "Photograph B")]:
+            with column:
+                if upload is None:
+                    st.info(f"{title}: no image uploaded yet.")
+                else:
+                    try:
+                        photo = open_uploaded_image(upload.getvalue())
+                        st.image(photo, caption=f"{title} · {upload.name}", use_container_width=True)
+                        quality = image_quality_assessment(photo)
+                        st.caption(f"{photo.width} × {photo.height} px · Lighting: {quality['lighting']} · Focus hint: {quality['focus_hint']}")
+                    except Exception as exc:
+                        st.error(f"Could not open {title}: {exc}")
+    st.markdown('<div class="page-section">Reference symptoms for this crop</div>', unsafe_allow_html=True)
+    chosen_category = st.selectbox("Choose a category to review", [name for name, _ in DISEASE_CATALOG[compare_crop]], key="plantcare_compare_category")
+    selected_label = next(label for name, label in DISEASE_CATALOG[compare_crop] if name == chosen_category)
+    selected_info = disease_information(selected_label)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("**What this category means**")
+        st.write(selected_info["overview"])
+    with right:
+        st.markdown("**Signs to compare**")
+        st.write(selected_info["signs"])
+    st.markdown('<div class="tip-caution">A side-by-side visual review is educational only. It does not run a disease classifier, establish a diagnosis or replace a qualified agricultural assessment.</div>', unsafe_allow_html=True)
+    st.stop()
+
+elif current_page == "Model Insights":
+    st.markdown(
+        """<div class="brand-row"><div class="brand-mark">🌿</div><div><div class="brand-name">PLANTCARE</div><div class="brand-sub">Model transparency</div></div></div>
+        <div class="page-hero"><div class="eyebrow">Behind the models</div><div class="heading">Model insights and evaluation.</div><div class="copy">See which model files are present and optionally load measured evaluation metrics exported from your Orange experiments.</div></div>""",
+        unsafe_allow_html=True,
+    )
+    model_rows = [
+        ("Leaf validator", VALIDATOR_MODEL_PATH),
+        ("Crop identifier", CROP_IDENTIFIER_MODEL_PATH),
+        ("Corn classifier", CORN_MODEL_PATH),
+        ("Tomato classifier", TOMATO_MODEL_PATH),
+        ("Potato classifier", POTATO_MODEL_PATH),
+        ("Bell Pepper classifier", BELL_PEPPER_MODEL_PATH),
+    ]
+    availability_cols = st.columns(3)
+    ready = sum(path.exists() for _, path in model_rows)
+    availability_cols[0].metric("Core model files", f"{ready}/{len(model_rows)}")
+    availability_cols[1].metric("Crop specialists", "4")
+    availability_cols[2].metric("Feature extractor", "SqueezeNet")
+    for row_start in (0, 3):
+        cols = st.columns(3, gap="medium")
+        for col, (name, path) in zip(cols, model_rows[row_start:row_start + 3]):
+            with col:
+                status = "Available" if path.exists() else "Missing"
+                st.markdown(f'<div class="learn-card"><div class="card-title">{html_escape(name)}</div><div class="card-copy">{html_escape(path.name)}<br><strong>{status}</strong></div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="page-section">Load measured evaluation results</div>', unsafe_allow_html=True)
+    st.write("Upload a `model_metrics.json` file exported or prepared from your Orange Test & Score results. Values must refer to the exact model version and evaluation split shown in the file.")
+    metrics_file = st.file_uploader("Optional model_metrics.json", type=["json"], key="plantcare_metrics_json")
+    metrics_data = None
+    if metrics_file is not None:
+        try:
+            metrics_data = json.loads(metrics_file.getvalue().decode("utf-8"))
+        except Exception as exc:
+            st.error(f"Could not read the metrics JSON: {exc}")
+    elif (APP_DIR / "model_metrics.json").exists():
+        try:
+            metrics_data = json.loads((APP_DIR / "model_metrics.json").read_text(encoding="utf-8"))
+        except Exception as exc:
+            st.error(f"The local model_metrics.json could not be read: {exc}")
+
+    metrics_template = {
+        "Corn": {"model_version": "Corn_SVM.pkcls version/date", "evaluated_on": "Untouched test split", "test_images": 0, "accuracy": None, "precision": None, "recall": None, "f1": None, "auc": None, "mcc": None},
+        "Tomato": {"model_version": "Tomato_SVM.pkcls version/date", "evaluated_on": "Untouched test split", "test_images": 0, "accuracy": None, "precision": None, "recall": None, "f1": None, "auc": None, "mcc": None},
+        "Potato": {"model_version": "Potato_SVM.pkcls version/date", "evaluated_on": "Untouched test split", "test_images": 0, "accuracy": None, "precision": None, "recall": None, "f1": None, "auc": None, "mcc": None},
+        "Bell Pepper": {"model_version": "BellPepper_SVM.pkcls version/date", "evaluated_on": "Untouched test split", "test_images": 0, "accuracy": None, "precision": None, "recall": None, "f1": None, "auc": None, "mcc": None},
+    }
+    st.download_button("Download metrics JSON template", json.dumps(metrics_template, indent=2), file_name="model_metrics_template.json", mime="application/json", key="plantcare_metrics_template")
+    if isinstance(metrics_data, dict) and metrics_data:
+        shown = 0
+        for crop_name, metrics in metrics_data.items():
+            if not isinstance(metrics, dict):
+                continue
+            st.markdown(f"**{html_escape(str(crop_name))}** · {html_escape(str(metrics.get('model_version', 'Model version not specified')))}")
+            st.caption(f"Evaluation split: {metrics.get('evaluated_on', 'Not specified')} · Test images: {metrics.get('test_images', 'Not specified')}")
+            display_fields = []
+            for metric_key, metric_label in [("accuracy", "Accuracy"), ("precision", "Precision"), ("recall", "Recall"), ("f1", "F1-score"), ("auc", "ROC-AUC"), ("mcc", "MCC")]:
+                value = metrics.get(metric_key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    if metric_key == "mcc":
+                        display_value = f"{value:.3f}"
+                    else:
+                        display_value = f"{value * 100:.1f}%" if 0 <= value <= 1 else f"{value:.1f}%"
+                    display_fields.append((metric_label, display_value))
+            if display_fields:
+                metric_cols = st.columns(min(3, len(display_fields)))
+                for index, (metric_label, display_value) in enumerate(display_fields):
+                    metric_cols[index % len(metric_cols)].metric(metric_label, display_value)
+                shown += 1
+        if shown == 0:
+            st.info("The uploaded JSON contains no numeric evaluation metrics. Fill the template with actual Orange evaluation results.")
+    else:
+        st.info("No evaluation metrics are currently loaded. No accuracy or F1-score is invented or assumed. Add results from the exact model version you want to report.")
+    st.markdown('<div class="tip-caution">Do not put per-image model probability in this report as accuracy. Use a held-out test split for final performance reporting, and label validation results separately.</div>', unsafe_allow_html=True)
+    st.stop()
 
 if current_page == "Disease Library":
     st.markdown(
@@ -928,29 +1265,7 @@ if current_page == "Disease Library":
         <div class="page-hero"><div class="eyebrow">Reference centre</div><div class="heading">Disease library</div><div class="copy">Explore the categories supported by the current PLANTCARE classifiers. Use the symptom notes as educational references, not as proof of a disease.</div></div>""",
         unsafe_allow_html=True,
     )
-    disease_catalog = {
-        "Corn": [
-            ("Common Rust", "Corn_(maize)___Common_rust_"),
-            ("Gray Leaf Spot", "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot"),
-            ("Northern Leaf Blight", "Corn_(maize)___Northern_Leaf_Blight"),
-            ("Healthy", "Corn_(maize)___healthy"),
-        ],
-        "Tomato": [
-            ("Bacterial Spot", "Tomato___Bacterial_spot"),
-            ("Early Blight", "Tomato___Early_blight"),
-            ("Late Blight", "Tomato___Late_blight"),
-            ("Healthy", "Tomato___healthy"),
-        ],
-        "Potato": [
-            ("Early Blight", "Potato___Early_blight"),
-            ("Late Blight", "Potato___Late_blight"),
-            ("Healthy", "Potato___healthy"),
-        ],
-        "Bell Pepper": [
-            ("Bacterial Spot", "Pepper,_bell___Bacterial_spot"),
-            ("Healthy", "Pepper,_bell___healthy"),
-        ],
-    }
+    disease_catalog = DISEASE_CATALOG
     filter_col, search_col = st.columns([0.38, 0.62], gap="medium")
     with filter_col:
         library_crop = st.selectbox("Filter by crop", ["All crops", *disease_catalog.keys()], key="plantcare_library_crop")
@@ -1061,6 +1376,8 @@ elif current_page == "FAQs":
         ("Does the probability show the model's accuracy?", "No. A displayed probability is a model output for that particular image. It is not the same as measured accuracy, precision, recall or F1-score from an evaluation dataset."),
         ("Can PLANTCARE identify every plant disease?", "No. It can only choose among the categories represented in the relevant model's training labels. An unfamiliar disease or a non-disease problem may not be recognised correctly."),
         ("Why might a prediction be wrong?", "Different diseases can look alike. Lighting, background, image angle, blur, crop selection and real-world conditions can also affect classification."),
+        ("Can I review previous scans?", "The Scan History page keeps up to 20 recent predictions in the active app session. It is temporary and is not a permanent account record."),
+        ("Can I compare two leaf photographs?", "The Compare Photos page places two images side by side for visual review. It does not decide which image is diseased."),
         ("Can I download the result?", "After a prediction completes, use the Download prediction as PDF button below the result to save a screening report."),
         ("Is the result a confirmed diagnosis?", "No. PLANTCARE is an educational screening prototype. Check the plant and seek advice from a qualified agricultural professional before making treatment decisions."),
         ("Are uploaded photographs added to the training dataset?", "No. The prediction code does not add uploaded photographs to the training dataset. Dataset updates and model retraining are handled separately by the project team."),
@@ -1228,10 +1545,12 @@ st.markdown(
 )
 
 with st.container(border=True):
+    st.session_state.setdefault("plantcare_selected_crop", "Select crop")
     selected_crop = st.selectbox(
         "Which crop is in the photograph?",
         CROP_OPTIONS,
         index=0,
+        key="plantcare_selected_crop",
         help="Choose the crop shown in the photograph. PLANTCARE will use that crop’s specialist model.",
     )
     uploaded_file = st.file_uploader(
@@ -1266,6 +1585,11 @@ if uploaded_file is not None:
     with preview_col:
         st.image(original_image, caption="Original photograph", width="stretch")
         st.caption(f"Image size: {original_image.width} × {original_image.height} pixels")
+        _quality = image_quality_assessment(original_image)
+        _q1, _q2 = st.columns(2)
+        _q1.metric("Lighting", str(_quality["lighting"]))
+        _q2.metric("Focus hint", str(_quality["focus_hint"]))
+        st.caption("Automatic photo checks are rough hints only; they do not verify a disease or guarantee model performance.")
     prediction_image = original_image
 
     if use_crop:
@@ -1434,6 +1758,14 @@ if uploaded_file is not None:
                     "filename": uploaded_file.name,
                     "generated_at": datetime.now().astimezone().strftime("%d %B %Y, %I:%M %p %Z"),
                 }
+                _history = st.session_state.setdefault("plantcare_scan_history", [])
+                _history_item = dict(st.session_state["plantcare_last_result"])
+                _history_item["probability"] = (
+                    probabilities.get(predicted_label) if probabilities and predicted_label in probabilities else None
+                )
+                if not any(item.get("fingerprint") == image_fingerprint for item in _history):
+                    _history.insert(0, _history_item)
+                    del _history[20:]
         except FileNotFoundError as exc:
             st.session_state["plantcare_last_error"] = {
                 "fingerprint": image_fingerprint,
