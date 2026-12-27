@@ -757,6 +757,23 @@ st.markdown(
     <style>
       @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
       :root { --forest:#183f32; --leaf:#2f7655; --mint:#e7f2e9; --ink:#20332b; --muted:#687a70; }
+      /* Remove the unwanted rectangular frame around the Streamlit page canvas.
+         Keep borders on actual cards, inputs, navigation pills and buttons. */
+      html, body, #root, #root > div, [data-testid="stApp"],
+      [data-testid="stAppViewContainer"], [data-testid="stMain"],
+      [data-testid="stMainBlockContainer"], section.main {
+        outline: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+      }
+      [data-testid="stAppViewContainer"]::before,
+      [data-testid="stAppViewContainer"]::after,
+      [data-testid="stMain"]::before,
+      [data-testid="stMain"]::after {
+        outline: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+      }
       html, body, [class*="css"] { font-family:'DM Sans', sans-serif; }
       [data-testid="stAppViewContainer"] {
         background: radial-gradient(circle at 8% 0%, #edf6ed 0%, #f7f8f4 38%, #f3f6f1 100%);
