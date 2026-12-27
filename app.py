@@ -37,7 +37,7 @@ VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
 CROP_IDENTIFIER_MODEL_PATH = APP_DIR / "Crop_Identifier_SVM.pkcls"
 
 AUTO_CROP_OPTION = "I don't know — identify automatically"
-CROP_OPTIONS = ["Select crop", AUTO_CROP_OPTION, "Corn", "Tomato", "Bell Pepper", "Potato"]
+CROP_OPTIONS = [AUTO_CROP_OPTION, "Corn", "Tomato", "Bell Pepper", "Potato"]
 
 st.set_page_config(
     page_title="PLANTCARE | Plant Health",
@@ -1688,11 +1688,15 @@ st.markdown(
 )
 
 with st.container(border=True):
-    st.session_state.setdefault("plantcare_selected_crop", "Select crop")
+    # Default to automatic crop identification. Migrate older session state
+    # that still contains the removed "Select crop" placeholder.
+    if st.session_state.get("plantcare_selected_crop") in (None, "Select crop"):
+        st.session_state["plantcare_selected_crop"] = AUTO_CROP_OPTION
+    elif st.session_state.get("plantcare_selected_crop") not in CROP_OPTIONS:
+        st.session_state["plantcare_selected_crop"] = AUTO_CROP_OPTION
     selected_crop = st.selectbox(
         "Which crop is in the photograph?",
         CROP_OPTIONS,
-        index=0,
         key="plantcare_selected_crop",
         help="Choose the crop shown in the photograph, or select ‘I don't know’ to let the crop identifier suggest one automatically.",
     )
@@ -1774,10 +1778,6 @@ if uploaded_file is not None:
     for note in quality_notes:
         st.warning(note)
 
-    if selected_crop == "Select crop":
-        st.info("Choose a crop above, or select the automatic identification option.")
-
-
     # Include the chosen crop and the actual framed image in the fingerprint. This
     # keeps the latest prediction visible across Streamlit reruns, but hides it when
     # the user changes the image, crop selection or manual crop.
@@ -1794,7 +1794,6 @@ if uploaded_file is not None:
             "🌿  Detect disease",
             type="primary",
             use_container_width=True,
-            disabled=(selected_crop == "Select crop"),
             key="plantcare_detect_disease",
         )
     with clear_col:
