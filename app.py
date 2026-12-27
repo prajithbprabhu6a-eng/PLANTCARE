@@ -36,7 +36,8 @@ BELL_PEPPER_MODEL_PATH = APP_DIR / "BellPepper_SVM.pkcls"
 VALIDATOR_MODEL_PATH = APP_DIR / "PlantCare_Leaf_Validator.pkcls"
 CROP_IDENTIFIER_MODEL_PATH = APP_DIR / "Crop_Identifier_SVM.pkcls"
 
-CROP_OPTIONS = ["Select crop", "Corn", "Tomato", "Bell Pepper", "Potato"]
+AUTO_CROP_OPTION = "I don't know — identify automatically"
+CROP_OPTIONS = ["Select crop", AUTO_CROP_OPTION, "Corn", "Tomato", "Bell Pepper", "Potato"]
 
 st.set_page_config(
     page_title="PLANTCARE | Plant Health",
@@ -1480,7 +1481,7 @@ elif current_page == "FAQs":
         unsafe_allow_html=True,
     )
     faq_items = [
-        ("Which crops does PLANTCARE support?", "The current app supports corn, tomato, bell pepper and potato. Choose the crop that appears in your photograph before running detection."),
+        ("Which crops does PLANTCARE support?", "The current app supports corn, tomato, bell pepper and potato. You can select the crop yourself or choose “I don't know” to request automatic crop identification. If the identifier is uncertain, the app asks you to choose manually."),
         ("Which image formats can I upload?", "JPG, JPEG and PNG images are supported."),
         ("How do I get a useful result?", "Use a clear, well-lit photograph with the leaf in focus. Avoid blur, strong glare and heavy editing. The Photo Guide page has more suggestions."),
         ("How does PLANTCARE make a prediction?", "The app checks the upload with a leaf validator, performs a crop-identification check, extracts SqueezeNet image features and sends those features to the selected crop-specific SVM."),
@@ -1563,9 +1564,9 @@ elif current_page == "About PlantCare":
     st.markdown('<div class="section-title">From photo to result</div>', unsafe_allow_html=True)
     step_cols = st.columns(4, gap="medium")
     steps = [
-        ("01 · Upload", "Choose a crop and add a clear leaf photograph."),
+        ("01 · Upload", "Choose a crop or request automatic crop identification, then add a clear leaf photograph."),
         ("02 · Validate", "The image validator checks whether the upload is a supported leaf."),
-        ("03 · Classify", "The crop identifier and matching disease model analyse the image."),
+        ("03 · Classify", "The crop identifier checks the crop; the matching specialist disease model analyses the image."),
         ("04 · Review", "Read the predicted category and any available model probability."),
     ]
     for col, (heading, detail) in zip(step_cols, steps):
@@ -1682,7 +1683,7 @@ st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 st.markdown('<div class="section-eyebrow">01 · Image analysis</div>', unsafe_allow_html=True)
 st.markdown('<div class="section-title">Start with a leaf photograph</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="section-copy">Choose the plant first, then upload a clear image. Cropping is optional.</div>',
+    '<div class="section-copy">Select the crop yourself or let PlantCare identify it, then upload a clear leaf image. Cropping is optional.</div>',
     unsafe_allow_html=True,
 )
 
@@ -1693,8 +1694,13 @@ with st.container(border=True):
         CROP_OPTIONS,
         index=0,
         key="plantcare_selected_crop",
-        help="Choose the crop shown in the photograph. PLANTCARE will use that crop’s specialist model.",
+        help="Choose the crop shown in the photograph, or select ‘I don't know’ to let the crop identifier suggest one automatically.",
     )
+    if selected_crop == AUTO_CROP_OPTION:
+        st.caption(
+            "PlantCare will identify one of its four supported crops first. "
+            "If the crop identifier is uncertain, it will ask you to choose manually."
+        )
     uploaded_file = st.file_uploader(
         "Upload leaf image",
         type=["jpg", "jpeg", "png"],
@@ -1769,7 +1775,7 @@ if uploaded_file is not None:
         st.warning(note)
 
     if selected_crop == "Select crop":
-        st.info("Choose the crop type above before running detection.")
+        st.info("Choose a crop above, or select the automatic identification option.")
 
 
     # Include the chosen crop and the actual framed image in the fingerprint. This
@@ -1826,11 +1832,45 @@ if uploaded_file is not None:
                     effective_crop = selected_crop
                     crop_message = None
                     crop_message_type = "info"
+                    auto_crop_detection = selected_crop == AUTO_CROP_OPTION
+                    crop_selection_error = None
 
-                    if crop_check is None:
+                    if auto_crop_detection:
+                        # Automatic mode only proceeds when the crop identifier has
+                        # a strong probability and a clear margin over its runner-up.
+                        if crop_check is None:
+                            crop_selection_error = (
+                                "PlantCare could not identify this crop from the image. "
+                                "Please select Corn, Tomato, Bell Pepper or Potato manually and try again."
+                            )
+                        else:
+                            suggested_crop = crop_check["crop"]
+                            crop_confidence = crop_check["probability"]
+                            crop_margin = crop_check["margin"]
+                            if crop_confidence is None or crop_margin is None:
+                                crop_selection_error = (
+                                    f"The crop identifier suggests {suggested_crop}, but it could not "
+                                    "provide a usable certainty estimate. Please select the crop manually "
+                                    "before running disease detection."
+                                )
+                            elif crop_confidence < 0.80 or crop_margin < 0.25:
+                                crop_selection_error = (
+                                    f"Automatic crop identification is uncertain. The model suggests "
+                                    f"{suggested_crop} ({crop_confidence:.1%} model probability), "
+                                    f"but the result is not strong enough to choose a specialist safely. "
+                                    "Please select the crop manually and try again."
+                                )
+                            else:
+                                effective_crop = suggested_crop
+                                crop_message = (
+                                    f"Crop automatically identified as {suggested_crop} "
+                                    f"({crop_confidence:.1%} crop-model probability)."
+                                )
+                                crop_message_type = "success"
+                    elif crop_check is None:
                         crop_message = (
                             "The crop identifier could not map this image to a supported crop. "
-                            "The selected crop model will be used; please verify the crop."
+                            "The crop you selected will be used; please verify it."
                         )
                     else:
                         suggested_crop = crop_check["crop"]
@@ -1874,40 +1914,48 @@ if uploaded_file is not None:
                                 f"Crop identifier predicts {suggested_crop}; probability output is unavailable."
                             )
 
-                    model = load_disease_model(effective_crop)
-                    predicted_label, predicted_crop = predict_label(
-                        prediction_image, model, embedder
-                    )
-                    probabilities = model_probabilities(prediction_image, model, embedder)
-                    disease_info = disease_information(predicted_label)
+                    if crop_selection_error:
+                        st.session_state["plantcare_last_error"] = {
+                            "fingerprint": image_fingerprint,
+                            "message": crop_selection_error,
+                        }
+                    else:
+                        model = load_disease_model(effective_crop)
+                        predicted_label, predicted_crop = predict_label(
+                            prediction_image, model, embedder
+                        )
+                        probabilities = model_probabilities(prediction_image, model, embedder)
+                        disease_info = disease_information(predicted_label)
 
-                image_buffer = io.BytesIO()
-                report_image = prediction_image.convert("RGB").copy()
-                report_image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
-                report_image.save(image_buffer, format="JPEG", quality=86, optimize=True)
-                st.session_state["plantcare_last_result"] = {
-                    "fingerprint": image_fingerprint,
-                    "selected_crop": selected_crop,
-                    "effective_crop": effective_crop,
-                    "crop_check": crop_check,
-                    "crop_message": crop_message,
-                    "crop_message_type": crop_message_type,
-                    "predicted_label": predicted_label,
-                    "predicted_crop": predicted_crop,
-                    "probabilities": probabilities,
-                    "disease_info": disease_info,
-                    "image_bytes": image_buffer.getvalue(),
-                    "filename": uploaded_file.name,
-                    "generated_at": datetime.now().astimezone().strftime("%d %B %Y, %I:%M %p %Z"),
-                }
-                _history = st.session_state.setdefault("plantcare_scan_history", [])
-                _history_item = dict(st.session_state["plantcare_last_result"])
-                _history_item["probability"] = (
-                    probabilities.get(predicted_label) if probabilities and predicted_label in probabilities else None
-                )
-                if not any(item.get("fingerprint") == image_fingerprint for item in _history):
-                    _history.insert(0, _history_item)
-                    del _history[20:]
+                if not crop_selection_error:
+                    image_buffer = io.BytesIO()
+                    report_image = prediction_image.convert("RGB").copy()
+                    report_image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+                    report_image.save(image_buffer, format="JPEG", quality=86, optimize=True)
+                    st.session_state["plantcare_last_result"] = {
+                        "fingerprint": image_fingerprint,
+                        "selected_crop": selected_crop,
+                        "effective_crop": effective_crop,
+                        "auto_crop_detection": auto_crop_detection,
+                        "crop_check": crop_check,
+                        "crop_message": crop_message,
+                        "crop_message_type": crop_message_type,
+                        "predicted_label": predicted_label,
+                        "predicted_crop": predicted_crop,
+                        "probabilities": probabilities,
+                        "disease_info": disease_info,
+                        "image_bytes": image_buffer.getvalue(),
+                        "filename": uploaded_file.name,
+                        "generated_at": datetime.now().astimezone().strftime("%d %B %Y, %I:%M %p %Z"),
+                    }
+                    _history = st.session_state.setdefault("plantcare_scan_history", [])
+                    _history_item = dict(st.session_state["plantcare_last_result"])
+                    _history_item["probability"] = (
+                        probabilities.get(predicted_label) if probabilities and predicted_label in probabilities else None
+                    )
+                    if not any(item.get("fingerprint") == image_fingerprint for item in _history):
+                        _history.insert(0, _history_item)
+                        del _history[20:]
         except FileNotFoundError as exc:
             st.session_state["plantcare_last_error"] = {
                 "fingerprint": image_fingerprint,
@@ -1943,12 +1991,17 @@ if uploaded_file is not None:
         predicted_crop = result.get("predicted_crop")
         is_healthy = "healthy" in predicted_label.lower()
         status_text = "Healthy category predicted" if is_healthy else "Disease category predicted"
+        _crop_result_caption = (
+            f"Crop used: {effective_crop} · automatically identified"
+            if result.get("auto_crop_detection")
+            else f"Crop used: {effective_crop} (user selected: {result['selected_crop']})"
+        )
         st.markdown(
             f"""
             <div class="result-card">
               <div class="result-label">{html_escape(status_text)}</div>
               <div class="result-value">{html_escape(pretty_label(predicted_label))}</div>
-              <div style="color:#6b7e71;font-size:.88rem;">Crop used: {html_escape(effective_crop)} (user selected: {html_escape(result['selected_crop'])})</div>
+              <div style="color:#6b7e71;font-size:.88rem;">{html_escape(_crop_result_caption)}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1997,7 +2050,9 @@ if uploaded_file is not None:
         )
 
         report_data = {
-            "selected_crop": result["selected_crop"],
+            "selected_crop": (
+                "Automatic identification" if result.get("auto_crop_detection") else result["selected_crop"]
+            ),
             "effective_crop": effective_crop,
             "crop_identifier": result["crop_check"]["crop"] if result.get("crop_check") else "Unavailable",
             "pretty_label": pretty_label(predicted_label),
@@ -2028,7 +2083,7 @@ if uploaded_file is not None:
 
 else:
     st.markdown(
-        "<div class='soft-card'><div class='mini-label'>Ready when you are</div><div class='mini-value'>Upload a leaf image to begin</div><p style='color:#718077;margin-bottom:0;font-size:.88rem;'>Choose one of the four supported crops and add a JPG or PNG photograph.</p></div>",
+        "<div class='soft-card'><div class='mini-label'>Ready when you are</div><div class='mini-value'>Upload a leaf image to begin</div><p style='color:#718077;margin-bottom:0;font-size:.88rem;'>Choose one of the four supported crops, or let PlantCare identify it automatically, then add a JPG or PNG photograph.</p></div>",
         unsafe_allow_html=True,
     )
 
