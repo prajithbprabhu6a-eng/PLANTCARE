@@ -953,13 +953,36 @@ st.markdown(
       .sidebar-kicker { color:#789080; font-size:.66rem; font-weight:800; letter-spacing:.16em; margin:.15rem 0 .55rem .2rem; }
       .sidebar-nav-hint { color:#738477; font-size:.76rem; line-height:1.45; padding:.1rem .2rem .3rem; }
       .main-nav-heading { color:#718077; font-size:.68rem; font-weight:800; letter-spacing:.16em; margin:.15rem 0 .4rem .15rem; }
-      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] {
-        display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:.45rem;
-        background:rgba(255,255,255,.72); border:1px solid #e0e9df;
-        border-radius:16px; padding:.55rem .65rem;
+      /* One calm header rail: independent pill tabs, not a large boxed nav bar. */
+      section.main div[data-testid="stRadio"] div[role="radiogroup"] {
+        display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center;
+        justify-content:center; gap:.3rem; background:transparent !important;
+        border:0 !important; border-radius:0; padding:0 !important;
       }
-      [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] label {
-        margin:0; border-radius:999px; padding:.48rem .82rem;
+      section.main div[data-testid="stRadio"] div[role="radiogroup"] label {
+        margin:0; border-radius:999px; padding:.46rem .72rem;
+        background:rgba(255,255,255,.88); border:1px solid #e0e9df;
+        color:#385545 !important; font-size:.8rem; white-space:nowrap;
+      }
+      section.main div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
+        background:#1e513d; border-color:#1e513d; color:#fff !important;
+        box-shadow:0 4px 12px rgba(24,63,50,.12);
+      }
+      section.main div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) * { color:#fff !important; }
+      .nav-current-page-pill {
+        display:flex; align-items:center; min-height:40px; box-sizing:border-box;
+        padding:.45rem .9rem; border:1px solid #dce8dc; border-radius:999px;
+        background:rgba(255,255,255,.9); color:#28563c; font-size:.82rem;
+        font-weight:650; white-space:nowrap;
+      }
+      /* Header page picker is compact and visually matches the navigation pills. */
+      section.main div[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+        min-height:40px; border:1px solid #dce8dc !important;
+        border-radius:999px !important; background:rgba(255,255,255,.92) !important;
+        box-shadow:none !important;
+      }
+      section.main div[data-testid="stSelectbox"] [data-baseweb="select"] > div:hover {
+        border-color:#9fbea5 !important;
       }
       .sidebar-subkicker { margin-top:1rem; }
       .sidebar-divider { height:1px; background:#dce7dc; margin:.7rem 0 1rem; }
@@ -996,9 +1019,9 @@ st.markdown(
       .sidebar-footnote { color:#8a998d; font-size:.66rem; text-align:center; padding:1.2rem .2rem .25rem; }
       /* Website-style PlantCare masthead and grouped navigation. */
       section.main .brand-row { display:none !important; }
-      .block-container { max-width:1280px; padding-top:1.15rem !important; padding-bottom:3.2rem; }
-      .site-masthead { display:flex; align-items:center; gap:12px; min-height:56px; }
-      .site-logo { width:43px; height:43px; display:flex; align-items:center; justify-content:center; border-radius:14px; background:linear-gradient(145deg,#1b6042,#2e8a5d); color:#fff; font-size:23px; box-shadow:0 7px 18px rgba(24,75,51,.16); }
+      .block-container { max-width:1280px; padding-top:.72rem !important; padding-bottom:3rem; }
+      .site-masthead { display:flex; align-items:center; gap:11px; min-height:48px; }
+      .site-logo { width:41px; height:41px; display:flex; align-items:center; justify-content:center; border-radius:14px; background:linear-gradient(145deg,#1b6042,#2e8a5d); color:#fff; font-size:23px; box-shadow:0 7px 18px rgba(24,75,51,.16); }
       .site-wordmark { color:#173f30; font-family:'Manrope',sans-serif; font-size:1.08rem; font-weight:800; letter-spacing:.11em; line-height:1.15; }
       .site-tagline { color:#718276; text-transform:uppercase; font-size:.62rem; letter-spacing:.14em; margin-top:4px; }
       .header-action-note { color:#7a897e; font-size:.72rem; text-align:right; }
@@ -1066,7 +1089,8 @@ st.markdown(
       div[data-testid="stButton"] > button[kind="secondary"]:active * {
         color:#194b32 !important; -webkit-text-fill-color:#194b32 !important;
       }
-      .section-divider { height:1px; background:#e1e9df; margin:1.35rem 0 1.2rem; }
+      .section-divider { height:1px; background:#e1e9df; margin:.78rem 0 1.05rem; }
+      .nav-divider { margin-top:.55rem; margin-bottom:1.15rem; }
       /* Botanical photography and low-key motion: visual polish only. */
       .home-hero-photo-frame { width:min(100%,390px); position:relative; margin:0 auto; border-radius:24px; isolation:isolate; }
       .home-hero-photo { display:block; width:100%; height:282px; object-fit:cover; border-radius:23px; border:1px solid rgba(235,248,236,.32); box-shadow:0 18px 42px rgba(0,0,0,.2); transform:rotate(1.1deg); transition:transform .65s cubic-bezier(.2,.75,.25,1), filter .65s ease; }
@@ -1109,6 +1133,9 @@ st.markdown(
         *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
       }
       @media (max-width: 850px) {
+        section.main div[data-testid="stRadio"] div[role="radiogroup"] {
+          flex-wrap:wrap; justify-content:flex-start;
+        }
         .home-hero { grid-template-columns:1fr; padding:1.6rem; }
         .home-hero-art { min-height:185px; }
         .hero-art-disc { width:165px; height:165px; }
@@ -1184,6 +1211,11 @@ if st.session_state.get("plantcare_appearance", "Light") == "Dark":
           [data-testid="stFileUploader"] section { background:#1b2a21 !important; border-color:#45634f !important; }
           [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] { background:#1a2a20 !important; border-color:#354b3b !important; }
           [data-testid="stAppViewContainer"] div[data-testid="stRadio"] div[role="radiogroup"] label { background:#24372a !important; border-color:#3c5543 !important; color:#dce9df !important; }
+          section.main div[data-testid="stRadio"] div[role="radiogroup"] { background:transparent !important; border:0 !important; }
+          section.main div[data-testid="stRadio"] div[role="radiogroup"] label { background:#203126 !important; border-color:#344a39 !important; color:#dce9df !important; }
+          section.main div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) { background:#2a6647 !important; border-color:#4f9468 !important; color:#fff !important; }
+          section.main div[data-testid="stSelectbox"] [data-baseweb="select"] > div { background:#1a2a20 !important; border-color:#3b5544 !important; color:#e4eee6 !important; }
+          .nav-current-page-pill { background:#1b2a21 !important; border-color:#30483a !important; color:#d7ecdc !important; }
           .tip-good { background:#1d3425 !important; color:#cce4d2 !important; }
           .tip-caution { background:#3a3020 !important; color:#f0dfb9 !important; }
           .about-note,.notice { background:#203328 !important; color:#d2e4d6 !important; }
@@ -1282,48 +1314,67 @@ with st.sidebar:
 
 
 # -----------------------------------------------------------------------------
-# Primary page navigation and content
-# A compact product-style masthead with four navigation groups and a short subnav.
+# Compact single-row navigation and page content
+# The group selector and page selector now share one header row; this replaces
+# the previous stacked group + sub-navigation layout.
 _current_saved_page = st.session_state.get("plantcare_nav_page", "Disease Detection")
 _default_group = PAGE_TO_GROUP.get(_current_saved_page, "Detect")
 st.session_state.setdefault("plantcare_nav_group", _default_group)
 st.session_state.setdefault("plantcare_nav_page", _current_saved_page)
 
-_header_brand, _header_navigation, _header_action = st.columns([2.0, 5.4, 1.35], vertical_alignment="center")
+_header_brand, _header_navigation, _header_action = st.columns(
+    [2.15, 5.6, 1.25], vertical_alignment="center"
+)
 with _header_brand:
     st.markdown(
-        '<div class="site-masthead"><div class="site-logo">🌱</div><div><div class="site-wordmark">PLANTCARE</div><div class="site-tagline">Smart crop disease classification</div></div></div>',
+        '<div class="site-masthead"><div class="site-logo">🌱</div>'
+        '<div><div class="site-wordmark">PLANTCARE</div>'
+        '<div class="site-tagline">Smart crop disease classification</div></div></div>',
         unsafe_allow_html=True,
     )
-with _header_navigation:
-    st.session_state.setdefault("plantcare_nav_group", _default_group)
-    current_group = st.radio(
-        "PlantCare navigation",
-        list(NAV_GROUPS.keys()),
-        horizontal=True,
-        label_visibility="collapsed",
-        key="plantcare_nav_group",
-        on_change=sync_nav_page_to_group,
-    )
-with _header_action:
-    if st.button("Start a scan", type="primary", use_container_width=True, key="plantcare_header_start_scan", on_click=navigate_to_page, args=("Disease Detection",)):
-        pass
 
-_page_options = NAV_GROUPS[current_group]
-if len(_page_options) > 1:
-    st.markdown('<div class="nav-subline">' + html_escape(current_group) + ' · choose a section</div>', unsafe_allow_html=True)
-    current_page = st.radio(
-        "Current PlantCare section",
-        _page_options,
-        horizontal=True,
-        label_visibility="collapsed",
-        key="plantcare_nav_page",
+with _header_navigation:
+    _group_col, _page_col = st.columns([3.65, 2.1], gap="small", vertical_alignment="center")
+    with _group_col:
+        current_group = st.radio(
+            "PlantCare navigation",
+            list(NAV_GROUPS.keys()),
+            horizontal=True,
+            label_visibility="collapsed",
+            key="plantcare_nav_group",
+            on_change=sync_nav_page_to_group,
+        )
+    _page_options = NAV_GROUPS[current_group]
+    with _page_col:
+        if len(_page_options) > 1:
+            # A compact page picker keeps all sub-pages available without
+            # creating a second navigation row beneath the main header.
+            current_page = st.selectbox(
+                "Choose a section",
+                _page_options,
+                key="plantcare_nav_page",
+                label_visibility="collapsed",
+            )
+        else:
+            current_page = _page_options[0]
+            if st.session_state.get("plantcare_nav_page") != current_page:
+                st.session_state["plantcare_nav_page"] = current_page
+            st.markdown(
+                '<div class="nav-current-page-pill">About PlantCare</div>',
+                unsafe_allow_html=True,
+            )
+
+with _header_action:
+    st.button(
+        "Start a scan",
+        type="primary",
+        use_container_width=True,
+        key="plantcare_header_start_scan",
+        on_click=navigate_to_page,
+        args=("Disease Detection",),
     )
-else:
-    current_page = _page_options[0]
-    if st.session_state.get("plantcare_nav_page") != current_page:
-        st.session_state["plantcare_nav_page"] = current_page
-st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+
+st.markdown('<div class="section-divider nav-divider"></div>', unsafe_allow_html=True)
 
 if current_page == "Scan History":
     st.markdown(
